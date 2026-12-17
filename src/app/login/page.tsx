@@ -3,7 +3,8 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { LogIn, Mail, Lock, Sprout } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { LogIn, Mail, Lock, Sprout, Sparkles, ArrowRight } from 'lucide-react';
 import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
 
 interface LoginResponse {
@@ -23,6 +24,7 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTarget = searchParams.get('redirect');
+  const justRegistered = searchParams.get('registered') === 'true';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -50,19 +52,39 @@ function LoginForm() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[75vh] max-w-md items-center px-4 py-12">
-      <div className="w-full overflow-hidden rounded-3xl border border-[#cfe2b8] bg-white text-[#0f1710] shadow-sm">
+    <div className="mx-auto flex min-h-[78vh] max-w-md items-center px-4 py-12">
+      <motion.div
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35 }}
+        className="w-full overflow-hidden rounded-3xl border border-[#cfe2b8] bg-white text-[#0f1710] shadow-sm"
+      >
+        {/* Green + Light Olive Gradient Header -> White Text */}
         <div className="bg-primary-olive-gradient px-6 py-7 text-white">
-          <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 text-white ring-1 ring-white/40">
-            <Sprout className="h-6 w-6 text-white" />
+          <div className="mb-3 flex items-center justify-between">
+            <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 text-white ring-1 ring-white/40">
+              <Sprout className="h-6 w-6 text-white" />
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/40 bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-on-green">
+              <Sparkles className="h-3 w-3 text-white" />
+              GreenBasket Access
+            </span>
           </div>
+
           <h1 className="text-2xl font-extrabold text-on-green">Welcome Back</h1>
           <p className="mt-1 text-xs text-on-green sm:text-sm">
-            Sign in to GreenBasket to shop groceries or manage your store.
+            Sign in to shop fresh groceries or manage your store dashboard.
           </p>
         </div>
 
+        {/* White Form Body -> Black Text */}
         <form onSubmit={handleSubmit} className="space-y-5 p-6 sm:p-8">
+          {justRegistered && !error && (
+            <div className="rounded-xl border border-[#cfe2b8] bg-[#eef5e3] px-4 py-3 text-xs font-semibold text-[#0f1710]">
+              Account created successfully. Please log in to continue.
+            </div>
+          )}
+
           {error && (
             <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
               {error}
@@ -74,7 +96,7 @@ function LoginForm() {
               Email Address
             </label>
             <div className="relative">
-              <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/55" />
+              <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/60" />
               <input
                 type="email"
                 required
@@ -89,7 +111,7 @@ function LoginForm() {
           <div>
             <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#0f1710]">Password</label>
             <div className="relative">
-              <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/55" />
+              <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/60" />
               <input
                 type="password"
                 required
@@ -101,23 +123,26 @@ function LoginForm() {
             </div>
           </div>
 
-          <button
+          <motion.button
             type="submit"
             disabled={loading}
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
             className="btn-primary-green flex w-full items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] py-3 text-sm disabled:opacity-60"
           >
             <LogIn className="h-4 w-4 text-white" />
-            {loading ? 'Signing in...' : 'Login'}
-          </button>
+            <span>{loading ? 'Signing in...' : 'Login'}</span>
+            <ArrowRight className="h-4 w-4 text-white" />
+          </motion.button>
 
           <p className="text-center text-xs text-[#0f1710]/75 sm:text-sm">
             Don&apos;t have an account?{' '}
-            <Link href="/register" className="font-bold text-[#0f1710] underline underline-offset-4">
+            <Link href="/register" className="font-bold text-[#0f1710] underline underline-offset-4 hover:opacity-75">
               Register here
             </Link>
           </p>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 }
