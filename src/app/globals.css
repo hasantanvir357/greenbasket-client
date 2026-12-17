@@ -1,26 +1,30 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --bg-page: #f7faf4;
+  --bg-surface: #ffffff;
+  --bg-olive-tint: #eef4e6;
+  --primary-green: #2e6f40;
+  --primary-green-hover: #235731;
+  --olive-accent: #6b8e23;
+  --olive-light: #a3b18a;
+  --gradient-olive-green: linear-gradient(135deg, #3a5a40 0%, #588157 55%, #74a57f 100%);
+  --gradient-soft-olive: linear-gradient(180deg, #f3f8ec 0%, #ffffff 100%);
+  --text-main: #1b2a1e;
+  --text-muted: #526355;
+  --border-olive: #d8e3cf;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background-color: var(--bg-page);
+  color: var(--text-main);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+.bg-olive-gradient {
+  background: var(--gradient-olive-green);
+}
+
+.bg-soft-olive-gradient {
+  background: var(--gradient-soft-olive);
 }
