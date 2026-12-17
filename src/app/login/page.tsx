@@ -1,0 +1,131 @@
+'use client';
+
+import React, { Suspense, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { LogIn, Mail, Lock, Sprout } from 'lucide-react';
+import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
+
+interface LoginResponse {
+  success: boolean;
+  message: string;
+  token: string;
+  user: AuthUser;
+}
+
+function getDefaultDashboard(role: string) {
+  if (role === 'admin') return '/dashboard/admin';
+  if (role === 'store_manager') return '/dashboard/manager';
+  return '/dashboard/customer';
+}
+
+function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTarget = searchParams.get('redirect');
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      const data = await apiRequest<LoginResponse>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+
+      setAuthSession(data.token, data.user);
+      router.push(redirectTarget || getDefaultDashboard(data.user.role));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid credentials');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto flex min-h-[75vh] max-w-md items-center px-4 py-12">
+      <div className="w-full overflow-hidden rounded-3xl border border-[#cfe2b8] bg-white text-[#0f1710] shadow-sm">
+        <div className="bg-primary-olive-gradient px-6 py-7 text-white">
+          <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 text-white ring-1 ring-white/40">
+            <Sprout className="h-6 w-6 text-white" />
+          </div>
+          <h1 className="text-2xl font-extrabold text-on-green">Welcome Back</h1>
+          <p className="mt-1 text-xs text-on-green sm:text-sm">
+            Sign in to GreenBasket to shop groceries or manage your store.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-5 p-6 sm:p-8">
+          {error && (
+            <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#0f1710]">
+              Email Address
+            </label>
+            <div className="relative">
+              <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/55" />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-4 text-sm text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#0f1710]">Password</label>
+            <div className="relative">
+              <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/55" />
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-4 text-sm text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="btn-primary-green flex w-full items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] py-3 text-sm disabled:opacity-60"
+          >
+            <LogIn className="h-4 w-4 text-white" />
+            {loading ? 'Signing in...' : 'Login'}
+          </button>
+
+          <p className="text-center text-xs text-[#0f1710]/75 sm:text-sm">
+            Don&apos;t have an account?{' '}
+            <Link href="/register" className="font-bold text-[#0f1710] underline underline-offset-4">
+              Register here
+            </Link>
+          </p>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="py-16 text-center text-sm text-[#0f1710]">Loading login...</div>}>
+      <LoginForm />
+    </Suspense>
+  );
+}
