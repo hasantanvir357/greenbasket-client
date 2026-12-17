@@ -93,7 +93,7 @@ export default function Navbar() {
                   className="flex items-center gap-2 rounded-full border border-white/50 bg-white/15 px-3.5 py-1.5 text-sm font-semibold text-on-green transition hover:bg-white/25"
                 >
                   <User className="h-4 w-4 text-white" />
-                  <span className="max-w-[120px] truncate">{user.name}</span>
+                  <span className="max-w-30 truncate">{user.name}</span>
                   <ChevronDown className="h-4 w-4 text-white" />
                 </button>
 
