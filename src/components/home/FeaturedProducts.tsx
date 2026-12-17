@@ -1,8 +1,8 @@
-/* eslint-disable @next/next/no-img-element */
 'use client';
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { ShoppingBag, ArrowRight, PackageOpen } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
@@ -34,10 +34,12 @@ export default function FeaturedProducts() {
   useEffect(() => {
     let active = true;
 
-    async function loadFeatured() {
+    const loadFeatured = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setLoading(true);
+      setError('');
       try {
-        setLoading(true);
-        setError('');
         const data = await apiRequest<ProductsResponse>('/api/products?featured=true&limit=6');
         if (!active) return;
 
@@ -54,9 +56,9 @@ export default function FeaturedProducts() {
       } finally {
         if (active) setLoading(false);
       }
-    }
+    };
 
-    loadFeatured();
+    void loadFeatured();
     return () => {
       active = false;
     };
@@ -112,8 +114,8 @@ export default function FeaturedProducts() {
                 className="flex flex-col justify-between rounded-2xl border border-[#cfe2b8] bg-white p-5 text-[#0f1710] shadow-sm transition hover:shadow-md"
               >
                 <div>
-                  <div className="mb-4 flex h-44 items-center justify-center overflow-hidden rounded-xl bg-soft-olive-gradient">
-                    <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                  <div className="relative mb-4 h-44 overflow-hidden rounded-xl bg-soft-olive-gradient">
+                    <Image src={item.image} alt={item.name} fill unoptimized className="object-cover" sizes="(max-width: 1024px) 100vw, 33vw" />
                   </div>
 
                   <div className="flex items-center justify-between gap-2 text-xs">

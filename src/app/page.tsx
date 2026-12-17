@@ -1,6 +1,7 @@
-/* eslint-disable @next/next/no-img-element */
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
+import { Leaf, Truck, BadgeCheck } from 'lucide-react';
 import HeroSlider from '@/components/home/HeroSlider';
 import OfferMarquee from '@/components/home/OfferMarquee';
 import FeaturedProducts from '@/components/home/FeaturedProducts';
@@ -28,19 +29,36 @@ const CATEGORIES = [
   },
 ];
 
+const BENEFITS = [
+  { icon: Leaf, title: 'Freshly Sourced', text: 'Quality picks from trusted local stores.' },
+  { icon: Truck, title: 'Fast Delivery', text: 'Groceries delivered quickly to your door.' },
+  { icon: BadgeCheck, title: 'Easy Ordering', text: 'Simple shop, cart, and checkout flow.' },
+];
+
 export default function HomePage() {
   return (
     <div className="bg-white text-[#0f1710]">
-      {/* Hero Banner Slider */}
       <HeroSlider />
-
-      {/* Middle Dynamic Offer & Discount Marquee with Images */}
       <OfferMarquee />
 
-      {/* Featured Products from Backend API */}
+      <section className="border-b border-[#cfe2b8] bg-white">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-4 px-4 py-6 sm:px-6 md:grid-cols-3 lg:px-8">
+          {BENEFITS.map(({ icon: Icon, title, text }) => (
+            <div key={title} className="flex items-start gap-3 rounded-2xl border border-[#cfe2b8] bg-[#f7faef] p-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-olive-gradient text-white">
+                <Icon className="h-5 w-5 text-white" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-[#0f1710]">{title}</p>
+                <p className="mt-0.5 text-xs text-[#0f1710]/75">{text}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <FeaturedProducts />
 
-      {/* Shop by Category Section */}
       <section className="border-t border-[#cfe2b8] bg-soft-olive-gradient py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
@@ -50,10 +68,7 @@ export default function HomePage() {
               </span>
               <h2 className="mt-2 text-2xl font-extrabold text-[#0f1710] sm:text-3xl">Shop by Fresh Category</h2>
             </div>
-            <Link
-              href="/shop"
-              className="text-sm font-bold text-[#0f1710] underline underline-offset-4 hover:opacity-75"
-            >
+            <Link href="/shop" className="text-sm font-bold text-[#0f1710] underline underline-offset-4 hover:opacity-75">
               See full catalog
             </Link>
           </div>
@@ -65,11 +80,14 @@ export default function HomePage() {
                 href={`/shop?category=${encodeURIComponent(cat.name)}`}
                 className="group overflow-hidden rounded-2xl border border-[#cfe2b8] bg-white text-[#0f1710] shadow-xs transition hover:-translate-y-1 hover:shadow-md"
               >
-                <div className="h-40 w-full overflow-hidden bg-[#eef5e3]">
-                  <img
+                <div className="relative h-40 w-full overflow-hidden bg-[#eef5e3]">
+                  <Image
                     src={cat.image}
                     alt={cat.name}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    fill
+                    unoptimized
+                    className="object-cover transition duration-300 group-hover:scale-105"
+                    sizes="(max-width: 1024px) 50vw, 25vw"
                   />
                 </div>
                 <div className="p-4">
