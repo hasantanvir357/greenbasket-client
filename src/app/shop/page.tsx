@@ -5,21 +5,11 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Search, ShoppingCart, SlidersHorizontal, ChevronLeft, ChevronRight, Check } from 'lucide-react';
-import { apiRequest, getStoredUser } from '@/lib/api';
-import type { ProductItem } from '@/components/home/FeaturedProducts';
+import { getStoredUser } from '@/lib/api';
+import { CATEGORY_ICON, type ProductItem } from '@/components/home/FeaturedProducts';
+import { SHOP_CATEGORIES, fetchProductsPage } from '@/lib/products';
 
-interface ShopApiResponse {
-  success: boolean;
-  products: ProductItem[];
-  pagination: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  };
-}
-
-const CATEGORY_OPTIONS = ['All', 'Vegetables', 'Fruits', 'Dairy', 'Spices', 'Beverages', 'Bakery'];
+const CATEGORY_LIST = ['All', ...SHOP_CATEGORIES.map((cat) => cat.name)];
 
 function ShopContent() {
   const router = useRouter();
@@ -56,24 +46,20 @@ function ShopContent() {
       setError('');
 
       try {
-        const params = new URLSearchParams();
-        params.set('page', String(page));
-        params.set('limit', '6');
-
-        if (search.trim()) params.set('search', search.trim());
-        if (category && category !== 'All') params.set('category', category);
-        if (inStockOnly) params.set('inStock', 'true');
-        if (discountedOnly) params.set('discounted', 'true');
-        if (maxPrice.trim() && !Number.isNaN(Number(maxPrice))) {
-          params.set('maxPrice', maxPrice.trim());
-        }
-
-        const data = await apiRequest<ShopApiResponse>(`/api/products?${params.toString()}`);
+        const data = await fetchProductsPage({
+          search: search.trim() || undefined,
+          category,
+          inStock: inStockOnly || undefined,
+          discounted: discountedOnly || undefined,
+          maxPrice: maxPrice.trim() && !Number.isNaN(Number(maxPrice)) ? Number(maxPrice) : undefined,
+          page,
+          limit: 6,
+        });
 
         if (!active) return;
-        setProducts(data.products || []);
-        setTotalPages(data.pagination?.totalPages || 1);
-        setTotalItems(data.pagination?.total || 0);
+        setProducts(data.products);
+        setTotalPages(data.totalPages);
+        setTotalItems(data.total);
       } catch (err) {
         if (!active) return;
         setError(err instanceof Error ? err.message : 'Failed to load shop items');
@@ -148,9 +134,35 @@ function ShopContent() {
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         {/* Search & Filter Bar */}
         <div className="mb-8 rounded-2xl border border-[#cfe2b8] bg-soft-olive-gradient p-5 text-[#0f1710]">
+          {/* Category Filter Pills */}
+          <div className="mb-4 flex flex-wrap gap-2">
+            {CATEGORY_LIST.map((cat) => {
+              const Icon = CATEGORY_ICON[cat] || CATEGORY_ICON.All;
+              const active = category === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    setPage(1);
+                  }}
+                  className={`btn-lift inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold ${
+                    active
+                      ? 'border-transparent bg-primary-olive-gradient text-white shadow-sm'
+                      : 'border-[#cfe2b8] bg-white text-[#0f1710] hover:border-[#a8dc7a]'
+                  }`}
+                >
+                  <Icon className={`h-3.5 w-3.5 ${active ? 'text-white' : 'text-[#6CBD45]'}`} />
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
             {/* Search Input */}
-            <div className="relative md:col-span-5">
+            <div className="relative md:col-span-6">
               <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/60" />
               <input
                 type="text"
@@ -164,27 +176,8 @@ function ShopContent() {
               />
             </div>
 
-            {/* Category Select */}
-            <div className="md:col-span-3">
-              <select
-                value={category}
-                onChange={(e) => {
-                  setSelectedCategory(e.target.value);
-                  setPage(1);
-                }}
-                aria-label="Filter by category"
-                className="w-full rounded-xl border border-[#cfe2b8] bg-white px-3.5 py-2.5 text-sm font-medium text-[#0f1710] focus:border-[#6cbd45] focus:outline-none"
-              >
-                {CATEGORY_OPTIONS.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat === 'All' ? 'All Categories' : cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             {/* Max Price Filter */}
-            <div className="md:col-span-2">
+            <div className="md:col-span-3">
               <input
                 type="number"
                 min={0}
@@ -199,7 +192,7 @@ function ShopContent() {
             </div>
 
             {/* Reset */}
-            <div className="md:col-span-2">
+            <div className="md:col-span-3">
               <button
                 type="button"
                 onClick={() => {

@@ -4,37 +4,29 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { ShoppingBag, ArrowRight, PackageOpen, Carrot, Apple, Milk, Flame, Beef, Wheat, CupSoda } from 'lucide-react';
-import { apiRequest } from '@/lib/api';
+import { ShoppingBag, ArrowRight, PackageOpen, ShoppingBasket, Carrot, Fish, Egg, Milk, Apple, Beef, Flame, Wheat, CupSoda } from 'lucide-react';
+import { fetchProductsPage, type ProductItem } from '@/lib/products';
 
-export interface ProductItem {
-  _id: string;
-  name: string;
-  description: string;
-  category: string;
-  storeName: string;
-  unit: string;
-  price: number;
-  discountPrice?: number | null;
-  stock: number;
-  image: string;
-  isFeatured?: boolean;
-}
-
-interface ProductsResponse {
-  success: boolean;
-  products: ProductItem[];
-}
+export type { ProductItem };
 
 const CATEGORY_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
+  All: ShoppingBasket,
   Vegetables: Carrot,
+  Meats: Beef,
+  Fish: Fish,
+  Eggs: Egg,
+  Milk: Milk,
+  'Seasonal Fruits': Apple,
+  // Legacy API categories
   Fruits: Apple,
+  Meat: Beef,
   Dairy: Milk,
   Spices: Flame,
-  Meat: Beef,
   Bakery: Wheat,
   Beverages: CupSoda,
 };
+
+export { CATEGORY_ICON };
 
 export default function FeaturedProducts() {
   const [products, setProducts] = useState<ProductItem[]>([]);
@@ -49,14 +41,8 @@ export default function FeaturedProducts() {
       setLoading(true);
       setError('');
       try {
-        const data = await apiRequest<ProductsResponse>('/api/products?featured=true&limit=6');
-        if (!active) return;
-        if (data.products && data.products.length > 0) {
-          setProducts(data.products);
-        } else {
-          const fallback = await apiRequest<ProductsResponse>('/api/products?limit=6');
-          if (active) setProducts(fallback.products || []);
-        }
+        const data = await fetchProductsPage({ limit: 6 });
+        if (active) setProducts(data.products);
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : 'Could not load products');
       } finally {

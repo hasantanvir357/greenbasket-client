@@ -7,30 +7,8 @@ import { motion } from 'framer-motion';
 import { Carrot, Beef, Bike } from 'lucide-react';
 import HeroSlider from '@/components/home/HeroSlider';
 import OfferMarquee from '@/components/home/OfferMarquee';
-import FeaturedProducts from '@/components/home/FeaturedProducts';
-
-const CATEGORIES = [
-  {
-    name: 'Vegetables',
-    desc: 'Crisp greens, tomatoes, potatoes & daily sabzi',
-    image: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=500&q=75',
-  },
-  {
-    name: 'Fruits',
-    desc: 'Sweet seasonal picks, citrus & fresh fruit baskets',
-    image: 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?auto=format&fit=crop&w=500&q=75',
-  },
-  {
-    name: 'Dairy',
-    desc: 'Fresh milk, butter, cheese & daily breakfast items',
-    image: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=500&q=75',
-  },
-  {
-    name: 'Spices',
-    desc: 'Whole spices, turmeric, chili & pantry staples',
-    image: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=500&q=75',
-  },
-];
+import FeaturedProducts, { CATEGORY_ICON } from '@/components/home/FeaturedProducts';
+import { SHOP_CATEGORIES } from '@/lib/products';
 
 const BENEFITS = [
   { icon: Carrot, title: 'Fresh Vegetables', text: 'Crisp produce picked daily from trusted sources.' },
@@ -84,8 +62,10 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {CATEGORIES.map((cat) => (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {SHOP_CATEGORIES.map((cat) => {
+              const CatIcon = CATEGORY_ICON[cat.name] || Carrot;
+              return (
               <motion.div key={cat.name} whileHover={{ y: -4 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}>
                 <Link
                   href={`/shop?category=${encodeURIComponent(cat.name)}`}
@@ -98,12 +78,17 @@ export default function HomePage() {
                       fill
                       unoptimized
                       className="object-cover transition duration-300 group-hover:scale-105"
-                      sizes="(max-width: 1024px) 50vw, 25vw"
+                      sizes="(max-width: 1024px) 50vw, 33vw"
                     />
                   </div>
                   <div className="p-4">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-bold text-[#0f1710]">{cat.name}</h3>
+                      <span className="flex items-center gap-2">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-olive-gradient shadow-sm">
+                          <CatIcon className="h-4 w-4 text-white" />
+                        </span>
+                        <h3 className="text-lg font-bold text-[#0f1710]">{cat.name}</h3>
+                      </span>
                       <span className="rounded-full bg-primary-olive-gradient px-2.5 py-0.5 text-[11px] font-bold text-white">
                         Browse
                       </span>
@@ -112,7 +97,8 @@ export default function HomePage() {
                   </div>
                 </Link>
               </motion.div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>

@@ -1,7 +1,8 @@
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { cacheLife } from "next/cache";
-import { Sprout, Mail, Phone, MapPin } from "lucide-react";
+import { Mail, Phone, MapPin } from "lucide-react";
 
 async function getCurrentYear() {
   "use cache";
@@ -20,7 +21,7 @@ export default async function Footer() {
             className="btn-lift flex w-fit items-center gap-2 rounded-xl bg-primary-olive-gradient px-3 py-2 text-xl font-bold text-white shadow-sm"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20">
-              <Sprout className="h-5 w-5 text-white" />
+              <Image src="/icon.svg" alt="GreenBasket logo" width={24} height={24} unoptimized className="h-6 w-6" />
             </span>
             <span>
               Green<span className="text-[#dce8be]">Basket</span>
@@ -73,18 +74,28 @@ export default async function Footer() {
               </Link>
             </li>
             <li>
-              <Link href="/shop?category=Fruits" className="hover:text-[#235731]">
+              <Link href="/shop?category=Meats" className="hover:text-[#235731]">
+                Meats & Poultry
+              </Link>
+            </li>
+            <li>
+              <Link href="/shop?category=Fish" className="hover:text-[#235731]">
+                Fresh Fish
+              </Link>
+            </li>
+            <li>
+              <Link href="/shop?category=Eggs" className="hover:text-[#235731]">
+                Farm Eggs
+              </Link>
+            </li>
+            <li>
+              <Link href="/shop?category=Milk" className="hover:text-[#235731]">
+                Milk & Dairy
+              </Link>
+            </li>
+            <li>
+              <Link href="/shop?category=Seasonal%20Fruits" className="hover:text-[#235731]">
                 Seasonal Fruits
-              </Link>
-            </li>
-            <li>
-              <Link href="/shop?category=Dairy" className="hover:text-[#235731]">
-                Dairy & Eggs
-              </Link>
-            </li>
-            <li>
-              <Link href="/shop?category=Spices" className="hover:text-[#235731]">
-                Spices & Pantry
               </Link>
             </li>
           </ul>

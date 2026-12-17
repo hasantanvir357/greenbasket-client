@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useParams, useRouter } from 'next/navigation';
@@ -14,7 +14,15 @@ interface SingleProductResponse {
   product: ProductItem;
 }
 
-export default function ProductDetailsPage() {
+function ProductSkeleton() {
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+      <div className="h-96 animate-pulse rounded-3xl border border-[#cfe2b8] bg-[#eef5e3]" />
+    </div>
+  );
+}
+
+function ProductDetails() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const productId = params?.id;
@@ -101,11 +109,7 @@ export default function ProductDetailsPage() {
   };
 
   if (loading) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="h-96 animate-pulse rounded-3xl border border-[#cfe2b8] bg-[#eef5e3]" />
-      </div>
-    );
+    return <ProductSkeleton />;
   }
 
   if (error || !product) {
@@ -237,5 +241,13 @@ export default function ProductDetailsPage() {
         </motion.div>
       </div>
     </div>
+  );
+}
+
+export default function ProductDetailsPage() {
+  return (
+    <Suspense fallback={<ProductSkeleton />}>
+      <ProductDetails />
+    </Suspense>
   );
 }

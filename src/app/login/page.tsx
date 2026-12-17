@@ -2,10 +2,12 @@
 
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { LogIn, Mail, Lock, Sprout, Sparkles, ArrowRight } from 'lucide-react';
+import { LogIn, Mail, Lock, Sparkles, ArrowRight } from 'lucide-react';
 import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
+import GoogleSignInButton from '@/components/shared/GoogleSignInButton';
 
 interface LoginResponse {
   success: boolean;
@@ -51,6 +53,23 @@ function LoginForm() {
     }
   };
 
+  const handleGoogleCredential = async (credential: string) => {
+    setError('');
+    setLoading(true);
+    try {
+      const data = await apiRequest<LoginResponse>('/api/auth/google', {
+        method: 'POST',
+        body: JSON.stringify({ credential }),
+      });
+      setAuthSession(data.token, data.user);
+      router.push(redirectTarget || getDefaultDashboard(data.user.role));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="mx-auto flex min-h-[78vh] max-w-md items-center px-4 py-12">
       <motion.div
@@ -62,12 +81,19 @@ function LoginForm() {
         {/* Green + Light Olive Gradient Header -> White Text */}
         <div className="bg-primary-olive-gradient px-6 py-7 text-white">
           <div className="mb-3 flex items-center justify-between">
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 text-white ring-1 ring-white/40">
-              <Sprout className="h-6 w-6 text-white" />
+            <span className="flex items-center gap-2.5">
+              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 ring-1 ring-white/40">
+                <Image src="/icon.svg" alt="GreenBasket logo" width={28} height={28} unoptimized className="h-7 w-7" priority />
+              </span>
+              <span className="text-lg font-extrabold text-white">
+                Green<span className="text-[#dce8be]">Basket</span>
+              </span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/40 bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-on-green">
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/40 bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
               <Sparkles className="h-3 w-3 text-white" />
-              GreenBasket Access
+              <span className="text-white">Green</span>
+              <span className="text-[#dce8be]">Basket</span>
+              <span className="text-white">Access</span>
             </span>
           </div>
 
@@ -134,6 +160,13 @@ function LoginForm() {
             <span>{loading ? 'Signing in...' : 'Login'}</span>
             <ArrowRight className="h-4 w-4 text-white" />
           </motion.button>
+
+          <div className="relative py-1 text-center">
+            <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-[#eef5e3]" />
+            <span className="relative bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-[#0f1710]/50">or</span>
+          </div>
+
+          <GoogleSignInButton onCredential={handleGoogleCredential} />
 
           <p className="text-center text-xs text-[#0f1710]/75 sm:text-sm">
             Don&apos;t have an account?{' '}

@@ -29,7 +29,7 @@ const SLIDES: Slide[] = [
     title: 'Quality Meats, Clean Cuts & Ready for Your Table',
     subtitle: 'Fresh chicken, beef, and more sourced with care for everyday meals and family feasts.',
     ctaText: 'Shop Meats',
-    ctaHref: '/shop?category=Meat',
+    ctaHref: '/shop?category=Meats',
     visual: 'meats',
   },
   {

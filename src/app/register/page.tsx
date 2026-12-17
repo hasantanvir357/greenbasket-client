@@ -1,16 +1,26 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import Image from 'next/image';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { UserPlus, Mail, Lock, User, Image as ImageIcon, Store, Sparkles, ArrowRight } from 'lucide-react';
-import { apiRequest } from '@/lib/api';
+import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
+import GoogleSignInButton from '@/components/shared/GoogleSignInButton';
 
 const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z]).{6,}$/;
 
-export default function RegisterPage() {
+function getDefaultDashboard(role: string) {
+  if (role === 'admin') return '/dashboard/admin';
+  if (role === 'store_manager') return '/dashboard/manager';
+  return '/dashboard/customer';
+}
+
+function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTarget = searchParams.get('redirect');
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -44,9 +54,30 @@ export default function RegisterPage() {
         }),
       });
 
-      router.push('/login?registered=true');
+      router.push(
+        redirectTarget
+          ? `/login?registered=true&redirect=${encodeURIComponent(redirectTarget)}`
+          : '/login?registered=true',
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleCredential = async (credential: string) => {
+    setError('');
+    setLoading(true);
+    try {
+      const data = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/google', {
+        method: 'POST',
+        body: JSON.stringify({ credential, role }),
+      });
+      setAuthSession(data.token, data.user);
+      router.push(redirectTarget || getDefaultDashboard(data.user.role));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed');
     } finally {
       setLoading(false);
     }
@@ -63,12 +94,19 @@ export default function RegisterPage() {
         {/* Green + Light Olive Gradient Header -> White Text */}
         <div className="bg-primary-olive-gradient px-6 py-7 text-white">
           <div className="mb-3 flex items-center justify-between">
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 text-white ring-1 ring-white/40">
-              <UserPlus className="h-6 w-6 text-white" />
+            <span className="flex items-center gap-2.5">
+              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 ring-1 ring-white/40">
+                <Image src="/icon.svg" alt="GreenBasket logo" width={28} height={28} unoptimized className="h-7 w-7" priority />
+              </span>
+              <span className="text-lg font-extrabold text-white">
+                Green<span className="text-[#dce8be]">Basket</span>
+              </span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/40 bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-on-green">
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/40 bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
               <Sparkles className="h-3 w-3 text-white" />
-              Join GreenBasket
+              <span className="text-white">Join</span>
+              <span className="text-white">Green</span>
+              <span className="text-[#dce8be]">Basket</span>
             </span>
           </div>
 
@@ -193,6 +231,16 @@ export default function RegisterPage() {
             <ArrowRight className="h-4 w-4 text-white" />
           </motion.button>
 
+          <div className="relative py-1 text-center">
+            <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-[#eef5e3]" />
+            <span className="relative bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-[#0f1710]/50">or</span>
+          </div>
+
+          <GoogleSignInButton
+            onCredential={handleGoogleCredential}
+            fallbackQuery={`mode=register&role=${role}`}
+          />
+
           <p className="text-center text-xs text-[#0f1710]/75 sm:text-sm">
             Already have an account?{' '}
             <Link href="/login" className="font-bold text-[#0f1710] underline underline-offset-4 hover:opacity-75">
@@ -202,5 +250,13 @@ export default function RegisterPage() {
         </form>
       </motion.div>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<div className="py-16 text-center text-sm text-[#0f1710]">Loading register...</div>}>
+      <RegisterForm />
+    </Suspense>
   );
 }
