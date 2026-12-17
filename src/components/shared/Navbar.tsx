@@ -56,24 +56,22 @@ export default function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#cfe3c2] bg-olive-gradient/95 backdrop-blur">
+    <header className="sticky top-0 z-50 border-b border-[#cfe2b8] bg-primary-olive-gradient text-white shadow-sm">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Brand Logo */}
-        <Link href="/" className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#182b1d]">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#8fb369]/50 bg-white/85 text-[#2b7a4b] shadow-sm">
-            <Sprout className="h-5 w-5" />
+        {/* Brand Logo (On Green Gradient -> White Text) */}
+        <Link href="/" className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-on-green">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 text-white ring-1 ring-white/40">
+            <Sprout className="h-5 w-5 text-white" />
           </span>
-          <span>
-            Green<span className="text-[#2b7a4b]">Basket</span>
-          </span>
+          <span>GreenBasket</span>
         </Link>
 
-        {/* Desktop Nav Links */}
+        {/* Desktop Nav Links (On Green Gradient -> White Text) */}
         <nav className="hidden items-center gap-6 md:flex">
-          <Link href="/" className="text-sm font-semibold text-[#182b1d] transition hover:text-[#21613b]">
+          <Link href="/" className="text-sm font-semibold text-on-green transition hover:opacity-85">
             Home
           </Link>
-          <Link href="/shop" className="text-sm font-semibold text-[#182b1d] transition hover:text-[#21613b]">
+          <Link href="/shop" className="text-sm font-semibold text-on-green transition hover:opacity-85">
             Shop
           </Link>
 
@@ -81,9 +79,9 @@ export default function Navbar() {
             <>
               <Link
                 href={getDashboardPath(user.role)}
-                className="flex items-center gap-1.5 text-sm font-semibold text-[#182b1d] transition hover:text-[#21613b]"
+                className="flex items-center gap-1.5 text-sm font-semibold text-on-green transition hover:opacity-85"
               >
-                <LayoutDashboard className="h-4 w-4 text-[#2b7a4b]" />
+                <LayoutDashboard className="h-4 w-4 text-white" />
                 Dashboard
               </Link>
 
@@ -92,33 +90,34 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={() => setDropdownOpen((prev) => !prev)}
-                  className="flex items-center gap-2 rounded-full border border-[#a8c983] bg-white/90 px-3 py-1.5 text-sm font-semibold text-[#182b1d] transition hover:bg-white"
+                  className="flex items-center gap-2 rounded-full border border-white/50 bg-white/15 px-3.5 py-1.5 text-sm font-semibold text-on-green transition hover:bg-white/25"
                 >
-                  <User className="h-4 w-4 text-[#2b7a4b]" />
-                  <span className="max-w-30 truncate">{user.name}</span>
-                  <ChevronDown className="h-4 w-4 text-[#4f6654]" />
+                  <User className="h-4 w-4 text-white" />
+                  <span className="max-w-[120px] truncate">{user.name}</span>
+                  <ChevronDown className="h-4 w-4 text-white" />
                 </button>
 
+                {/* White Dropdown Card -> Black Text */}
                 {dropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-52 rounded-xl border border-[#cfe3c2] bg-white p-1.5 shadow-lg">
-                    <div className="border-b border-[#ebf5e3] px-3 py-2">
-                      <p className="truncate text-sm font-semibold text-[#182b1d]">{user.name}</p>
-                      <p className="truncate text-xs text-[#4f6654]">{user.role.replace('_', ' ')}</p>
+                  <div className="absolute right-0 mt-2 w-52 rounded-xl border border-[#cfe2b8] bg-white p-1.5 text-[#0f1710] shadow-lg">
+                    <div className="border-b border-[#eef5e3] px-3 py-2">
+                      <p className="truncate text-sm font-semibold text-[#0f1710]">{user.name}</p>
+                      <p className="truncate text-xs text-[#0f1710]/75">{user.role.replace('_', ' ')}</p>
                     </div>
                     <Link
                       href={getDashboardPath(user.role)}
                       onClick={() => setDropdownOpen(false)}
-                      className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-[#182b1d] hover:bg-[#ebf5e3]"
+                      className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-[#0f1710] hover:bg-[#eef5e3]"
                     >
-                      <LayoutDashboard className="h-4 w-4 text-[#2b7a4b]" />
+                      <LayoutDashboard className="h-4 w-4 text-[#0f1710]" />
                       My Dashboard
                     </Link>
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-[#0f1710] hover:bg-[#eef5e3]"
                     >
-                      <LogOut className="h-4 w-4" />
+                      <LogOut className="h-4 w-4 text-[#0f1710]" />
                       Logout
                     </button>
                   </div>
@@ -129,27 +128,24 @@ export default function Navbar() {
             <div className="flex items-center gap-3">
               <Link
                 href="/login"
-                className="rounded-lg border border-[#8fb369] bg-white/85 px-4 py-2 text-sm font-semibold text-[#182b1d] transition hover:bg-white"
+                className="rounded-lg border border-white/60 bg-white/15 px-4 py-2 text-sm font-semibold text-on-green transition hover:bg-white/25"
               >
                 Login
               </Link>
-              <Link
-                href="/register"
-                className="rounded-lg bg-[#2b7a4b] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#21613b]"
-              >
+              <Link href="/register" className="btn-primary-green rounded-lg border border-white/60 px-4 py-2 text-sm">
                 Register
               </Link>
             </div>
           )}
 
-          {/* Cart Icon with Dynamic Count */}
+          {/* Cart Icon */}
           <Link
             href="/dashboard/customer?tab=cart"
             aria-label="Shopping Cart"
-            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#8fb369] bg-white/90 text-[#182b1d] transition hover:bg-white"
+            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-white/15 text-white transition hover:bg-white/25"
           >
-            <ShoppingCart className="h-5 w-5 text-[#2b7a4b]" />
-            <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#2b7a4b] px-1 text-xs font-bold text-white">
+            <ShoppingCart className="h-5 w-5 text-white" />
+            <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-bold text-[#0f1710]">
               {cartCount}
             </span>
           </Link>
@@ -159,38 +155,38 @@ export default function Navbar() {
         <div className="flex items-center gap-3 md:hidden">
           <Link
             href="/dashboard/customer?tab=cart"
-            className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[#8fb369] bg-white/90 text-[#2b7a4b]"
+            className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/60 bg-white/15 text-white"
           >
-            <ShoppingCart className="h-4 w-4" />
-            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2b7a4b] px-1 text-[10px] font-bold text-white">
+            <ShoppingCart className="h-4 w-4 text-white" />
+            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] font-bold text-[#0f1710]">
               {cartCount}
             </span>
           </Link>
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="rounded-lg border border-[#8fb369] bg-white/85 p-2 text-[#182b1d]"
+            className="rounded-lg border border-white/60 bg-white/15 p-2 text-white"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* White Mobile Drawer -> Black Text */}
       {mobileMenuOpen && (
-        <div className="border-t border-[#cfe3c2] bg-[#f5fbf2] px-4 py-4 md:hidden">
+        <div className="border-t border-[#cfe2b8] bg-white px-4 py-4 text-[#0f1710] md:hidden">
           <div className="flex flex-col gap-3">
             <Link
               href="/"
               onClick={() => setMobileMenuOpen(false)}
-              className="rounded-lg px-3 py-2 text-sm font-medium text-[#182b1d] hover:bg-[#ebf5e3]"
+              className="rounded-lg px-3 py-2 text-sm font-medium text-[#0f1710] hover:bg-[#eef5e3]"
             >
               Home
             </Link>
             <Link
               href="/shop"
               onClick={() => setMobileMenuOpen(false)}
-              className="rounded-lg px-3 py-2 text-sm font-medium text-[#182b1d] hover:bg-[#ebf5e3]"
+              className="rounded-lg px-3 py-2 text-sm font-medium text-[#0f1710] hover:bg-[#eef5e3]"
             >
               Shop
             </Link>
@@ -199,14 +195,14 @@ export default function Navbar() {
                 <Link
                   href={getDashboardPath(user.role)}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="rounded-lg px-3 py-2 text-sm font-medium text-[#182b1d] hover:bg-[#ebf5e3]"
+                  className="rounded-lg px-3 py-2 text-sm font-medium text-[#0f1710] hover:bg-[#eef5e3]"
                 >
                   Dashboard ({user.name})
                 </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="rounded-lg px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
+                  className="rounded-lg px-3 py-2 text-left text-sm font-medium text-[#0f1710] hover:bg-[#eef5e3]"
                 >
                   Logout
                 </button>
@@ -216,14 +212,14 @@ export default function Navbar() {
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 rounded-lg border border-[#8fb369] bg-white py-2 text-center text-sm font-semibold text-[#182b1d]"
+                  className="flex-1 rounded-lg border border-[#cfe2b8] bg-white py-2 text-center text-sm font-semibold text-[#0f1710]"
                 >
                   Login
                 </Link>
                 <Link
                   href="/register"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 rounded-lg bg-[#2b7a4b] py-2 text-center text-sm font-semibold text-white"
+                  className="btn-primary-green flex-1 rounded-lg py-2 text-center text-sm"
                 >
                   Register
                 </Link>

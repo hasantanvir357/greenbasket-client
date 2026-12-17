@@ -1,21 +1,21 @@
 @import 'tailwindcss';
 
 :root {
-  --bg-page: #f5fbf2;
+  --bg-page: #ffffff;
   --bg-surface: #ffffff;
-  --bg-olive-tint: #ebf5e3;
-  --primary-green: #2b7a4b;
-  --primary-green-hover: #21613b;
-  --olive-accent: #7c9a47;
-  --olive-light: #b8cb8a;
-  --gradient-olive-green: linear-gradient(125deg, #dff3d8 0%, #c4e4b5 42%, #a8c983 76%, #8fb369 100%);
-  --gradient-soft-olive: linear-gradient(180deg, #eef8e7 0%, #f8fcf5 55%, #ffffff 100%);
-  --text-main: #182b1d;
-  --text-muted: #4f6654;
-  --border-olive: #cfe3c2;
+  --bg-olive-tint: #eef5e3;
+  --primary-green: #87f450;
+  --primary-green-deep: #6cbd45;
+  --secondary-olive-light: #dce8be;
+  --secondary-olive: #a7c978;
+  --gradient-primary-olive: linear-gradient(125deg, #87f450 0%, #6cbd45 48%, #78b84c 78%, #8aa85a 100%);
+  --gradient-soft-olive: linear-gradient(180deg, #eef8e5 0%, #f9fdf5 60%, #ffffff 100%);
+  --text-black: #0f1710;
+  --text-white: #ffffff;
+  --border-olive: #cfe2b8;
 }
 
-@keyframes oliveGreenShift {
+@keyframes dynamicOliveShift {
   0% {
     background-position: 0% 50%;
   }
@@ -29,16 +29,44 @@
 
 body {
   background-color: var(--bg-page);
-  color: var(--text-main);
+  color: var(--text-black);
   font-family: Arial, Helvetica, sans-serif;
 }
 
-.bg-olive-gradient {
-  background-image: linear-gradient(125deg, #d8f1cf 0%, #bce2ae 45%, #9ec27a 80%, #86ad62 100%);
+/* সবুজ + হালকা অলিভ গ্রেডিয়েন্ট: টেক্সট সবসময় হোয়াইট */
+.bg-primary-olive-gradient {
+  background-image: linear-gradient(125deg, #87f450 0%, #6cbd45 48%, #78b84c 78%, #8aa85a 100%);
   background-size: 200% 200%;
-  animation: oliveGreenShift 8s ease-in-out infinite;
+  animation: dynamicOliveShift 7s ease-in-out infinite;
+  color: #ffffff;
+}
+
+.text-on-green {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(15, 23, 16, 0.28);
+}
+
+.text-on-white {
+  color: #0f1710;
 }
 
 .bg-soft-olive-gradient {
   background: var(--gradient-soft-olive);
+  color: #0f1710;
+}
+
+.btn-primary-green {
+  background: linear-gradient(135deg, #6cbd45 0%, #56a834 65%, #789c4c 100%);
+  color: #ffffff;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(15, 23, 16, 0.25);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.btn-primary-green:hover {
+  filter: brightness(0.96);
+  box-shadow: 0 8px 20px -6px rgba(108, 189, 69, 0.6);
 }
