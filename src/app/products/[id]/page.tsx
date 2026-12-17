@@ -1,10 +1,11 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, ShoppingCart, Store, PackageCheck, Minus, Plus, Check } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowLeft, ShoppingCart, Store, PackageCheck, Minus, Plus, Check, Tag } from 'lucide-react';
 import { apiRequest, getStoredUser } from '@/lib/api';
 import type { ProductItem } from '@/components/home/FeaturedProducts';
 
@@ -13,15 +14,7 @@ interface SingleProductResponse {
   product: ProductItem;
 }
 
-function ProductSkeleton() {
-  return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="h-96 animate-pulse rounded-3xl border border-[#cfe2b8] bg-white" />
-    </div>
-  );
-}
-
-function ProductDetails() {
+export default function ProductDetailsPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const productId = params?.id;
@@ -108,7 +101,11 @@ function ProductDetails() {
   };
 
   if (loading) {
-    return <ProductSkeleton />;
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="h-96 animate-pulse rounded-3xl border border-[#cfe2b8] bg-[#eef5e3]" />
+      </div>
+    );
   }
 
   if (error || !product) {
@@ -136,23 +133,35 @@ function ProductDetails() {
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
         <Link
           href="/shop"
-          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-[#0f1710] hover:opacity-75"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-[#0f1710] transition hover:-translate-x-0.5 hover:opacity-75"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to Shop
         </Link>
 
-        <div className="grid grid-cols-1 gap-8 rounded-3xl border border-[#cfe2b8] bg-soft-olive-gradient p-6 sm:p-8 lg:grid-cols-2">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
+          className="grid grid-cols-1 gap-8 rounded-3xl border border-[#cfe2b8] bg-soft-olive-gradient p-6 sm:p-8 lg:grid-cols-2"
+        >
           {/* Product Image */}
           <div className="relative h-72 w-full overflow-hidden rounded-2xl border border-[#cfe2b8] bg-white sm:h-96">
-            <Image src={product.image} alt={product.name} fill unoptimized className="object-cover" />
+            <Image
+              src={product.image}
+              alt={product.name}
+              fill
+              unoptimized
+              className="object-cover transition duration-500 hover:scale-105"
+            />
           </div>
 
           {/* Details & Actions */}
           <div className="flex flex-col justify-between space-y-6">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-primary-olive-gradient px-3 py-1 text-xs font-bold text-on-green">
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary-olive-gradient px-3 py-1 text-xs font-bold text-on-green">
+                  <Tag className="h-3 w-3 text-white" />
                   {product.category}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#cfe2b8] bg-white px-3 py-1 text-xs font-semibold text-[#0f1710]">
@@ -187,7 +196,7 @@ function ProductDetails() {
                     type="button"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     aria-label="Decrease quantity"
-                    className="p-2.5 text-[#0f1710] hover:bg-[#eef5e3]"
+                    className="p-2.5 text-[#0f1710] transition hover:bg-[#eef5e3]"
                   >
                     <Minus className="h-4 w-4" />
                   </button>
@@ -196,43 +205,37 @@ function ProductDetails() {
                     type="button"
                     onClick={() => setQuantity((q) => (product.stock > 0 ? Math.min(product.stock, q + 1) : q + 1))}
                     aria-label="Increase quantity"
-                    className="p-2.5 text-[#0f1710] hover:bg-[#eef5e3]"
+                    className="p-2.5 text-[#0f1710] transition hover:bg-[#eef5e3]"
                   >
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
               </div>
 
-              <button
+              <motion.button
                 type="button"
                 disabled={product.stock <= 0}
                 onClick={handleAddToCart}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
                 className="btn-primary-green flex w-full items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] py-3.5 text-sm disabled:opacity-50"
               >
                 {added ? (
                   <>
                     <Check className="h-4 w-4 text-white" />
-                    Added to Cart
+                    <span>Added to Cart</span>
                   </>
                 ) : (
                   <>
                     <ShoppingCart className="h-4 w-4 text-white" />
-                    Add to Cart — ৳{effectivePrice * quantity}
+                    <span>Add to Cart — ৳{effectivePrice * quantity}</span>
                   </>
                 )}
-              </button>
+              </motion.button>
             </div>
           </div>
-        </div>
+        </motion.div>
       </div>
     </div>
-  );
-}
-
-export default function ProductDetailsPage() {
-  return (
-    <Suspense fallback={<ProductSkeleton />}>
-      <ProductDetails />
-    </Suspense>
   );
 }
