@@ -1,0 +1,102 @@
+/* eslint-disable @next/next/no-img-element */
+"use client";
+
+import React from "react";
+import Link from "next/link";
+
+interface OfferItem {
+  id: string;
+  badge: string;
+  text: string;
+  image: string;
+  href: string;
+}
+
+const OFFERS: OfferItem[] = [
+  {
+    id: "veg-20",
+    badge: "20% OFF",
+    text: "Fresh Organic Vegetables & Leafy Greens Combo",
+    image:
+      "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=160&q=75",
+    href: "/shop?category=Vegetables&discounted=true",
+  },
+  {
+    id: "fruit-15",
+    badge: "15% OFF",
+    text: "Seasonal Sweet Fruits & Morning Smoothie Pack",
+    image:
+      "https://images.unsplash.com/photo-1619566636858-adf3ef46400b?auto=format&fit=crop&w=160&q=75",
+    href: "/shop?category=Fruits&discounted=true",
+  },
+  {
+    id: "dairy-12",
+    badge: "12% OFF",
+    text: "Farm Milk, Desi Ghee & Fresh Bakery Essentials",
+    image:
+      "https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=160&q=75",
+    href: "/shop?category=Dairy&discounted=true",
+  },
+  {
+    id: "spices-18",
+    badge: "18% OFF",
+    text: "Aromatic Whole Spices, Lentils & Kitchen Pantry",
+    image:
+      "https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=160&q=75",
+    href: "/shop?category=Spices&discounted=true",
+  },
+];
+
+export default function OfferMarquee() {
+  const repeatedOffers = [...OFFERS, ...OFFERS];
+
+  return (
+    <section
+      aria-label="Live Grocery Discounts"
+      className="overflow-hidden border-y border-[#cfe2b8] bg-soft-olive-gradient py-4"
+    >
+      <style jsx>{`
+        @keyframes gbMarqueeScroll {
+          0% {
+            transform: translateX(0%);
+          }
+          100% {
+            transform: translateX(-50%);
+          }
+        }
+        .gb-marquee-track {
+          display: flex;
+          width: max-content;
+          animation: gbMarqueeScroll 28s linear infinite;
+        }
+        .gb-marquee-track:hover {
+          animation-play-state: paused;
+        }
+      `}</style>
+
+      <div className="gb-marquee-track items-center gap-4 px-2">
+        {repeatedOffers.map((offer, idx) => (
+          <Link
+            key={`${offer.id}-${idx}`}
+            href={offer.href}
+            className="flex shrink-0 items-center gap-3 rounded-2xl border border-[#cfe2b8] bg-white px-4 py-2.5 text-[#0f1710] shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm"
+          >
+            <img
+              src={offer.image}
+              alt={offer.text}
+              className="h-11 w-11 rounded-xl border border-[#cfe2b8] object-cover"
+            />
+            <div className="flex items-center gap-2.5">
+              <span className="rounded-lg bg-primary-olive-gradient px-2.5 py-1 text-xs font-extrabold text-on-green">
+                {offer.badge}
+              </span>
+              <span className="text-sm font-semibold text-[#0f1710] whitespace-nowrap">
+                {offer.text}
+              </span>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
