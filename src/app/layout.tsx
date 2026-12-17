@@ -10,6 +10,11 @@ const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 export const metadata: Metadata = {
   title: 'GreenBasket — Smart Grocery Marketplace & Delivery',
   description: 'Order fresh groceries from trusted local stores with fast delivery.',
+  icons: {
+    icon: '/icon.svg',
+    shortcut: '/icon.svg',
+    apple: '/icon.svg',
+  },
 };
 
 export default function RootLayout({

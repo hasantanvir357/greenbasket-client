@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="GreenBasket icon">
+  <defs>
+    <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#87F450"/>
+      <stop offset="100%" stop-color="#6CBD45"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#A8DC7A"/>
+      <stop offset="100%" stop-color="#6CBD45"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="#1b4332"/>
+  <circle cx="32" cy="32" r="22" fill="url(#g1)" opacity="0.18"/>
+  <path d="M32 14c-6.5 4.2-11 10.6-11 17.2 0 3.7 1.4 7 3.8 9.5l2.2-2.2c-1.8-1.9-2.8-4.5-2.8-7.3 0-4.8 3.2-9.7 7.8-13.2 4.6 3.5 7.8 8.4 7.8 13.2 0 2.8-1 5.4-2.8 7.3l2.2 2.2c2.4-2.5 3.8-5.8 3.8-9.5 0-6.6-4.5-13-11-17.2Z" fill="url(#g1)"/>
+  <path d="M32 20v18" stroke="#DCE8BE" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M32 28c-3.2-2.4-6.2-2.8-9-2.2 1 3.2 4 6 9 7.2 5-1.2 8-4 9-7.2-2.8-.6-5.8-.2-9 2.2Z" fill="#87F450"/>
+  <path d="M20 38h24l-2.6 12.5c-.4 1.9-2.1 3.3-4 3.3H26.6c-1.9 0-3.6-1.4-4-3.3L20 38Z" fill="url(#g2)"/>
+  <path d="M24 38l1.2-5.2c.3-1.3 1.5-2.3 2.9-2.3h7.8c1.4 0 2.6 1 2.9 2.3L40 38" fill="none" stroke="#DCE8BE" stroke-width="2" stroke-linecap="round"/>
+  <path d="M27 43h10" stroke="#1b4332" stroke-width="1.8" stroke-linecap="round" opacity="0.55"/>
+</svg>
