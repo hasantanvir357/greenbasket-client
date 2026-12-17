@@ -5,9 +5,11 @@ import { usePathname, useRouter } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import { AuthUser, getStoredUser } from '@/lib/api';
 
+export type UserRole = 'customer' | 'store_manager' | 'admin';
+
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  allowedRoles: Array<'customer' | 'store_manager' | 'admin'>;
+  allowedRoles: Array<UserRole>;
 }
 
 function getDashboardByRole(role: string) {
@@ -36,7 +38,8 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
         return;
       }
 
-      if (!allowedRoles.includes(user.role)) {
+      const currentRole = user.role as UserRole;
+      if (!allowedRoles.includes(currentRole)) {
         router.replace(getDashboardByRole(user.role));
         return;
       }
