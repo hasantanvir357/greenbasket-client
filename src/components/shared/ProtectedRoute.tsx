@@ -1,0 +1,66 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { ShieldCheck } from 'lucide-react';
+import { AuthUser, getStoredUser } from '@/lib/api';
+
+interface ProtectedRouteProps {
+  children: React.ReactNode;
+  allowedRoles: Array<'customer' | 'store_manager' | 'admin'>;
+}
+
+function getDashboardByRole(role: string) {
+  if (role === 'admin') return '/dashboard/admin';
+  if (role === 'store_manager') return '/dashboard/manager';
+  return '/dashboard/customer';
+}
+
+export default function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [authorizedUser, setAuthorizedUser] = useState<AuthUser | null>(null);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    const verifyAccess = async () => {
+      await Promise.resolve();
+      if (!active) return;
+
+      const user = getStoredUser();
+
+      if (!user) {
+        router.replace(`/login?redirect=${encodeURIComponent(pathname || '/')}`);
+        return;
+      }
+
+      if (!allowedRoles.includes(user.role)) {
+        router.replace(getDashboardByRole(user.role));
+        return;
+      }
+
+      setAuthorizedUser(user);
+      setChecking(false);
+    };
+
+    verifyAccess();
+    return () => {
+      active = false;
+    };
+  }, [allowedRoles, pathname, router]);
+
+  if (checking || !authorizedUser) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-4 text-center text-[#0f1710]">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-olive-gradient text-white shadow-sm">
+          <ShieldCheck className="h-6 w-6 animate-pulse text-white" />
+        </div>
+        <p className="text-sm font-bold text-[#0f1710]">Verifying access permissions...</p>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}
