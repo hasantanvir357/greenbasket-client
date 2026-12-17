@@ -1,8 +1,15 @@
 import React from "react";
 import Link from "next/link";
+import { cacheLife } from "next/cache";
 import { Sprout, Mail, Phone, MapPin } from "lucide-react";
 
-export default function Footer() {
+async function getCurrentYear() {
+  "use cache";
+  cacheLife("max");
+  return new Date().getFullYear();
+}
+
+export default async function Footer() {
   return (
     <footer className="mt-16 border-t border-[#d8e3cf] bg-[#eef4e6] text-[#1b2a1e]">
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
@@ -10,13 +17,13 @@ export default function Footer() {
         <div className="space-y-3">
           <Link
             href="/"
-            className="flex items-center gap-2 text-xl font-bold text-[#235731]"
+            className="btn-lift flex w-fit items-center gap-2 rounded-xl bg-primary-olive-gradient px-3 py-2 text-xl font-bold text-white shadow-sm"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-olive-gradient text-white">
-              <Sprout className="h-5 w-5" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20">
+              <Sprout className="h-5 w-5 text-white" />
             </span>
             <span>
-              Green<span className="text-[#6b8e23]">Basket</span>
+              Green<span className="text-[#dce8be]">Basket</span>
             </span>
           </Link>
           <p className="text-sm leading-relaxed text-[#526355]">
@@ -106,7 +113,7 @@ export default function Footer() {
               target="_blank"
               rel="noreferrer"
               aria-label="Follow on X"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#c8d8bc] bg-white text-[#1b2a1e] transition hover:bg-[#235731] hover:text-white"
+              className="btn-lift inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#c8d8bc] bg-white text-[#1b2a1e] hover:bg-[#235731] hover:text-white"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -121,7 +128,7 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-[#d8e3cf] bg-[#e4eed8] py-4 text-center text-xs text-[#526355]">
-        © {new Date().getFullYear()} GreenBasket Smart Grocery Marketplace &
+        © {await getCurrentYear()} GreenBasket Smart Grocery Marketplace &
         Delivery System. All rights reserved.
       </div>
     </footer>

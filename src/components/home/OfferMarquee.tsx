@@ -44,8 +44,6 @@ const OFFERS: OfferItem[] = [
 ];
 
 export default function OfferMarquee() {
-  const items = [...OFFERS, ...OFFERS];
-
   return (
     <section aria-label="Live Grocery Discounts" className="overflow-hidden border-y border-[#cfe2b8] bg-soft-olive-gradient py-4">
       <style jsx>{`
@@ -61,8 +59,14 @@ export default function OfferMarquee() {
           display: flex;
           width: max-content;
           will-change: transform;
-          animation: gbMarqueeScroll 13s linear infinite;
           backface-visibility: hidden;
+          animation: gbMarqueeScroll 30s linear infinite;
+        }
+        .gb-marquee-group {
+          display: flex;
+          align-items: center;
+          gap: 1rem;
+          padding-right: 1rem;
         }
         .gb-marquee-wrap:hover .gb-marquee-track {
           animation-play-state: paused;
@@ -70,28 +74,32 @@ export default function OfferMarquee() {
       `}</style>
 
       <div className="gb-marquee-wrap">
-        <div className="gb-marquee-track items-center gap-4 px-2">
-          {items.map((offer, idx) => (
-            <Link
-              key={`${offer.id}-${idx}`}
-              href={offer.href}
-              className="group flex shrink-0 items-center gap-3 rounded-2xl border border-[#cfe2b8] bg-white px-4 py-2.5 text-[#0f1710] shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-[#a8dc7a] hover:shadow-md"
-            >
-              <Image
-                src={offer.image}
-                alt={offer.text}
-                width={44}
-                height={44}
-                unoptimized
-                className="h-11 w-11 rounded-xl border border-[#cfe2b8] object-cover"
-              />
-              <div className="flex items-center gap-2.5">
-                <span className="rounded-lg bg-primary-olive-gradient px-2.5 py-1 text-xs font-extrabold text-white shadow-sm">
-                  {offer.badge}
-                </span>
-                <span className="whitespace-nowrap text-sm font-semibold text-[#0f1710]">{offer.text}</span>
-              </div>
-            </Link>
+        <div className="gb-marquee-track">
+          {[0, 1].map((copy) => (
+            <div key={copy} className="gb-marquee-group" aria-hidden={copy === 1}>
+              {OFFERS.map((offer) => (
+                <Link
+                  key={offer.id}
+                  href={offer.href}
+                  className="group flex shrink-0 items-center gap-3 rounded-2xl border border-[#cfe2b8] bg-white px-4 py-2.5 text-[#0f1710] shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-[#a8dc7a] hover:shadow-md"
+                >
+                  <Image
+                    src={offer.image}
+                    alt={offer.text}
+                    width={44}
+                    height={44}
+                    unoptimized
+                    className="h-11 w-11 rounded-xl border border-[#cfe2b8] object-cover"
+                  />
+                  <div className="flex items-center gap-2.5">
+                    <span className="rounded-lg bg-primary-olive-gradient px-2.5 py-1 text-xs font-extrabold text-white shadow-sm">
+                      {offer.badge}
+                    </span>
+                    <span className="whitespace-nowrap text-sm font-semibold text-[#0f1710]">{offer.text}</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
           ))}
         </div>
       </div>

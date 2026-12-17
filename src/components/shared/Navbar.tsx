@@ -58,23 +58,25 @@ export default function Navbar() {
     <header className="sticky top-0 z-50 border-b border-[#5fa83a] bg-[linear-gradient(120deg,#87F450_0%,#6CBD45_45%,#7ab84f_75%,#a8dc7a_100%)] text-white opacity-100 shadow-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link href="/" className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-white">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1b4332] shadow-sm ring-2 ring-white/40">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#a8dc7a] shadow-sm ring-2 ring-white/50">
             <Image src="/icon.svg" alt="GreenBasket logo" width={28} height={28} unoptimized className="h-7 w-7" priority />
           </span>
-          <span className="text-white drop-shadow-[0_1px_1px_rgba(15,23,16,0.2)]">GreenBasket</span>
+          <span className="text-white drop-shadow-[0_1px_1px_rgba(15,23,16,0.2)]">
+            Green<span className="text-[#dce8be]">Basket</span>
+          </span>
         </Link>
 
         <nav className="hidden items-center gap-6 md:flex">
-          <Link href="/" className="text-sm font-semibold text-white transition hover:text-[#f3ffe9]">
+          <Link href="/" className="inline-block text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:text-[#f3ffe9]">
             Home
           </Link>
-          <Link href="/shop" className="text-sm font-semibold text-white transition hover:text-[#f3ffe9]">
+          <Link href="/shop" className="inline-block text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:text-[#f3ffe9]">
             Shop
           </Link>
 
           {user ? (
             <>
-              <Link href={getDashboardPath(user.role)} className="flex items-center gap-1.5 text-sm font-semibold text-white transition hover:text-[#f3ffe9]">
+              <Link href={getDashboardPath(user.role)} className="btn-lift flex items-center gap-1.5 text-sm font-semibold text-white hover:text-[#f3ffe9]">
                 <LayoutDashboard className="h-4 w-4 text-white" />
                 Dashboard
               </Link>
@@ -83,7 +85,7 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={() => setDropdownOpen((prev) => !prev)}
-                  className="flex items-center gap-2 rounded-full border border-white/60 bg-white/15 px-3.5 py-1.5 text-sm font-semibold text-white transition hover:bg-white/25"
+                  className="btn-lift flex items-center gap-2 rounded-full border border-white/60 bg-white/15 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-white/25"
                 >
                   <User className="h-4 w-4 text-white" />
                   <span className="max-w-30 truncate">{user.name}</span>
@@ -110,16 +112,16 @@ export default function Navbar() {
             </>
           ) : (
             <div className="flex items-center gap-3">
-              <Link href="/login" className="rounded-lg border border-white/70 bg-white/15 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/25">
+              <Link href="/login" className="btn-lift rounded-lg border border-white/70 bg-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/25">
                 Login
               </Link>
-              <Link href="/register" className="rounded-lg border border-[#1b4332]/20 bg-[#1b4332] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#163828]">
+              <Link href="/register" className="btn-lift rounded-lg border border-[#1b4332]/20 bg-[#1b4332] px-4 py-2 text-sm font-semibold text-white hover:bg-[#163828]">
                 Register
               </Link>
             </div>
           )}
 
-          <Link href="/dashboard/customer?tab=cart" aria-label="Shopping Cart" className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white transition hover:bg-white/25">
+          <Link href="/dashboard/customer?tab=cart" aria-label="Shopping Cart" className="btn-lift relative flex h-10 w-10 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white hover:bg-white/25">
             <ShoppingCart className="h-5 w-5 text-white" />
             <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-bold text-[#0f1710]">
               {cartCount}
@@ -128,13 +130,13 @@ export default function Navbar() {
         </nav>
 
         <div className="flex items-center gap-3 md:hidden">
-          <Link href="/dashboard/customer?tab=cart" className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white">
+          <Link href="/dashboard/customer?tab=cart" className="btn-lift relative flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white">
             <ShoppingCart className="h-4 w-4 text-white" />
             <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] font-bold text-[#0f1710]">
               {cartCount}
             </span>
           </Link>
-          <button type="button" onClick={() => setMobileMenuOpen((prev) => !prev)} className="rounded-lg border border-white/70 bg-white/15 p-2 text-white">
+          <button type="button" onClick={() => setMobileMenuOpen((prev) => !prev)} className="btn-lift rounded-lg border border-white/70 bg-white/15 p-2 text-white">
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
@@ -152,8 +154,8 @@ export default function Navbar() {
               </>
             ) : (
               <div className="flex gap-2 pt-1">
-                <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="flex-1 rounded-lg border border-[#cfe2b8] bg-white py-2 text-center text-sm font-semibold text-[#0f1710]">Login</Link>
-                <Link href="/register" onClick={() => setMobileMenuOpen(false)} className="flex-1 rounded-lg bg-[#1b4332] py-2 text-center text-sm font-semibold text-white">Register</Link>
+                <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="btn-lift flex-1 rounded-lg border border-[#cfe2b8] bg-white py-2 text-center text-sm font-semibold text-[#0f1710]">Login</Link>
+                <Link href="/register" onClick={() => setMobileMenuOpen(false)} className="btn-lift flex-1 rounded-lg bg-[#1b4332] py-2 text-center text-sm font-semibold text-white">Register</Link>
               </div>
             )}
           </div>
