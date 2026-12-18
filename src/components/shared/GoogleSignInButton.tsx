@@ -1,118 +1,174 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { API_BASE_URL } from '@/lib/api';
+import { useRouter } from 'next/navigation';
+import { API_BASE_URL, AuthUser, setAuthSession } from '@/lib/api';
 
-const GIS_SRC = 'https://accounts.google.com/gsi/client';
-const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '';
+interface GoogleSignInButtonProps {
+  mode?: 'login' | 'register';
+  role?: 'customer' | 'store_manager';
+  redirectTo?: string | null;
+  onError?: (message: string) => void;
+}
 
-declare global {
-  interface Window {
-    google?: {
-      accounts: {
-        id: {
-          initialize: (config: { client_id: string; callback: (res: { credential: string }) => void }) => void;
-          renderButton: (el: HTMLElement, options: Record<string, unknown>) => void;
+interface GoogleJwtPayload {
+  email?: string;
+  name?: string;
+  picture?: string;
+  sub?: string;
+}
+
+function decodeGoogleCredential(credential: string): GoogleJwtPayload | null {
+  try {
+    const parts = credential.split('.');
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => `%${`00${c.charCodeAt(0).toString(16)}`.slice(-2)}`)
+        .join('')
+    );
+    return JSON.parse(json) as GoogleJwtPayload;
+  } catch {
+    return null;
+  }
+}
+
+function dashboardByRole(role: string) {
+  if (role === 'admin') return '/dashboard/admin';
+  if (role === 'store_manager') return '/dashboard/manager';
+  return '/dashboard/customer';
+}
+
+export default function GoogleSignInButton({
+  mode = 'login',
+  role = 'customer',
+  redirectTo,
+  onError,
+}: GoogleSignInButtonProps) {
+  const router = useRouter();
+  const buttonRef = useRef<HTMLDivElement | null>(null);
+  const [gsiReady, setGsiReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+
+  useEffect(() => {
+    if (!clientId || !buttonRef.current) return;
+
+    const handleCredential = async (response: { credential?: string }) => {
+      if (!response.credential) {
+        onError?.('Google did not return a credential token.');
+        return;
+      }
+
+      const payload = decodeGoogleCredential(response.credential);
+      if (!payload?.email || !payload?.sub) {
+        onError?.('Could not read Google account details.');
+        return;
+      }
+
+      setBusy(true);
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/auth/google`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: payload.email,
+            name: payload.name || payload.email.split('@')[0],
+            photoURL: payload.picture || '',
+            googleId: payload.sub,
+            ...(mode === 'register' ? { role } : {}),
+          }),
+        });
+
+        const data = (await res.json()) as {
+          success?: boolean;
+          message?: string;
+          token?: string;
+          user?: AuthUser;
         };
-      };
+
+        if (!res.ok || !data.token || !data.user) {
+          throw new Error(data.message || 'Google sign-in failed.');
+        }
+
+        setAuthSession(data.token, data.user);
+        router.push(redirectTo || dashboardByRole(data.user.role));
+      } catch (err) {
+        onError?.(err instanceof Error ? err.message : 'Google sign-in failed.');
+      } finally {
+        setBusy(false);
+      }
     };
-  }
-}
 
-let gisScript: Promise<void> | null = null;
+    const mountButton = () => {
+      const googleObj = (
+        window as unknown as {
+          google?: {
+            accounts?: {
+              id?: {
+                initialize: (cfg: Record<string, unknown>) => void;
+                renderButton: (el: HTMLElement, cfg: Record<string, unknown>) => void;
+              };
+            };
+          };
+        }
+      ).google;
 
-function loadGoogleScript(): Promise<void> {
-  if (window.google?.accounts?.id) return Promise.resolve();
-  if (!gisScript) {
-    gisScript = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = GIS_SRC;
-      script.async = true;
-      script.defer = true;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Google Sign-In failed to load'));
-      document.head.appendChild(script);
-    });
-  }
-  return gisScript;
-}
+      const idApi = googleObj?.accounts?.id;
+      if (!idApi || !buttonRef.current) return;
 
-function GoogleGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
-      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-      <path fill="#FBBC05" d="M5.84 14.1c-.22-.66-.35-1.36-.35-2.1s.13-1.44.35-2.1V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.84z" />
-      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-    </svg>
-  );
-}
-
-interface Props {
-  onCredential: (credential: string) => void;
-  /** Extra query string for the backend `/api/auth/google` fallback (e.g. `mode=register&role=customer`). */
-  fallbackQuery?: string;
-}
-
-/**
- * Continue with Google: uses Google Identity Services when
- * `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is configured, otherwise falls back to the
- * backend `/api/auth/google` OAuth flow.
- */
-export default function GoogleSignInButton({ onCredential, fallbackQuery = '' }: Props) {
-  const buttonRef = useRef<HTMLDivElement>(null);
-  const [gisFailed, setGisFailed] = useState(false);
-  const callbackRef = useRef(onCredential);
-
-  useEffect(() => {
-    callbackRef.current = onCredential;
-  }, [onCredential]);
-
-  useEffect(() => {
-    if (!CLIENT_ID || gisFailed) return;
-    let cancelled = false;
-
-    loadGoogleScript()
-      .then(() => {
-        if (cancelled || !buttonRef.current || !window.google?.accounts?.id) return;
-        window.google.accounts.id.initialize({
-          client_id: CLIENT_ID,
-          callback: (res) => callbackRef.current(res.credential),
-        });
-        window.google.accounts.id.renderButton(buttonRef.current, {
-          theme: 'outline',
-          size: 'large',
-          text: 'continue_with',
-          shape: 'rectangular',
-          width: 300,
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setGisFailed(true);
+      idApi.initialize({
+        client_id: clientId,
+        callback: handleCredential,
       });
 
-    return () => {
-      cancelled = true;
+      buttonRef.current.innerHTML = '';
+      idApi.renderButton(buttonRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 360,
+        text: mode === 'register' ? 'signup_with' : 'continue_with',
+      });
+      setGsiReady(true);
     };
-  }, [gisFailed]);
 
-  if (!CLIENT_ID || gisFailed) {
-    return (
-      <button
-        type="button"
-        title={CLIENT_ID ? undefined : 'Set NEXT_PUBLIC_GOOGLE_CLIENT_ID to enable the Google sign-in button'}
-        onClick={() => {
-          // External backend OAuth URL (not a Next.js route).
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-          window.location.href = `${API_BASE_URL}/api/auth/google${fallbackQuery ? `?${fallbackQuery}` : ''}`;
-        }}
-        className="btn-lift flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#cfe2b8] bg-white py-3 text-sm font-semibold text-[#0f1710] hover:bg-[#f7faf4]"
-      >
-        <GoogleGlyph />
-        Continue with Google
-      </button>
-    );
-  }
+    if (document.getElementById('google-gsi-script')) {
+      mountButton();
+      return;
+    }
 
-  return <div ref={buttonRef} className="flex justify-center" />;
+    const script = document.createElement('script');
+    script.id = 'google-gsi-script';
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = mountButton;
+    script.onerror = () => setGsiReady(false);
+    document.body.appendChild(script);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientId, mode, role, redirectTo]);
+
+  const fallbackHref = `${API_BASE_URL}/api/auth/google?mode=${mode}&role=${role}${
+    redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''
+  }`;
+
+  return (
+    <div className="space-y-2">
+      <div ref={buttonRef} className={`flex justify-center ${gsiReady ? '' : 'hidden'}`} />
+
+      {!gsiReady && (
+        <a
+          href={fallbackHref}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] bg-[#eef5e3] py-2.5 text-sm font-bold text-[#0f1710] transition hover:bg-[#dce8be]"
+        >
+          <span>{mode === 'register' ? 'Sign up with Google' : 'Continue with Google'}</span>
+        </a>
+      )}
+
+      {busy && <p className="text-center text-xs font-semibold text-[#0f1710]/70">Verifying Google account...</p>}
+    </div>
+  );
 }
