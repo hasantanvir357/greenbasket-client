@@ -2,10 +2,12 @@
 
 import React, { useEffect, useState } from 'react';
 import ProtectedRoute from '@/components/shared/ProtectedRoute';
-import { apiRequest, getStoredUser } from '@/lib/api';
+import ProductImage from '@/components/shared/ProductImage';
+import { apiRequest, fetchManagerOrders, getStoredUser, OrderRecord } from '@/lib/api';
 
 interface MgrProduct {
   _id: string;
+  id?: string;
   name: string;
   category: string;
   storeName: string;
@@ -13,15 +15,9 @@ interface MgrProduct {
   price: number;
   stock: number;
   unit: string;
+  description?: string;
+  image?: string;
   approvalStatus?: 'pending' | 'approved' | 'rejected';
-}
-
-interface MgrOrder {
-  _id: string;
-  totalAmount: number;
-  status: 'pending' | 'prepared' | 'delivered';
-  deliveryAddress: string;
-  items: Array<{ name: string; quantity: number; price: number }>;
 }
 
 const INIT = {
@@ -35,35 +31,65 @@ const INIT = {
   image: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=75',
 };
 
+const STATUS_STYLES: Record<string, string> = {
+  pending: 'bg-[#fff7e0] text-[#8a6d1a] border-[#f0e0a8]',
+  confirmed: 'bg-[#e8f4ff] text-[#14507f] border-[#c4def5]',
+  delivered: 'bg-[#eef5e3] text-[#235731] border-[#cfe2b8]',
+  cancelled: 'bg-[#fdecec] text-[#9b1c1c] border-[#f5c6c6]',
+};
+
 function ManagerContent() {
   const user = getStoredUser() as (ReturnType<typeof getStoredUser> & { _id?: string; id?: string }) | null;
-  const uid = user?._id || user?.id;
+  const uid = user?._id || user?.id || '';
 
   const [products, setProducts] = useState<MgrProduct[]>([]);
-  const [orders, setOrders] = useState<MgrOrder[]>([]);
-  const [form, setForm] = useState({
-    ...INIT,
-    storeName: user?.assignedStore || '',
-  });
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [form, setForm] = useState({ ...INIT, storeName: user?.assignedStore || '' });
   const [editId, setEditId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   const loadData = async () => {
-    const [pRes, oRes] = await Promise.all([
-      apiRequest<{ products: MgrProduct[] }>('/api/products?limit=100').catch(() => ({ products: [] })),
-      apiRequest<{ orders: MgrOrder[] }>('/api/orders/manager').catch(() => ({
-        orders: [],
+    setError('');
+    setLoading(true);
+
+    // The API returns `id`; mirror it onto `_id` so keys and edits stay unique.
+    const normalize = (list?: MgrProduct[]): MgrProduct[] =>
+      (list || []).map((item) => ({ ...item, _id: item._id || item.id || '' }));
+
+    const [mineResult, catalogResult, orderResult] = await Promise.all([
+      apiRequest<{ products: MgrProduct[] }>('/api/products/mine').catch(() => null),
+      apiRequest<{ products: MgrProduct[] }>('/api/products?limit=500&includeAll=true').catch(() => ({
+        products: [] as MgrProduct[],
       })),
+      fetchManagerOrders().catch(() => null),
     ]);
 
-    const mine = (pRes.products || []).filter((item) => {
-      if (item.managerId && uid) return item.managerId === uid;
-      if (user?.assignedStore) return item.storeName === user.assignedStore;
-      return true;
-    });
+    // Only listings that belong to this manager.
+    let own = normalize(mineResult?.products);
+    if (own.length === 0 && uid) {
+      own = normalize(catalogResult?.products).filter((item) => String(item.managerId || '') === uid);
+    }
+    if (own.length === 0 && user?.assignedStore) {
+      own = normalize(catalogResult?.products).filter((item) => item.storeName === user?.assignedStore);
+    }
 
-    setProducts(mine);
-    setOrders(oRes.orders || []);
+    // Only orders that contain one of those listings.
+    const ownIds = new Set(own.map((item) => item._id));
+    const ownStores = new Set<string>([user?.assignedStore || '', ...own.map((item) => item.storeName)].filter(Boolean));
+    const scopedOrders = (orderResult || []).filter((order) =>
+      (order.items || []).some(
+        (item) =>
+          ownIds.has(item.productId) ||
+          (!!item.managerId && item.managerId === uid) ||
+          (!!item.storeName && ownStores.has(item.storeName)),
+      ),
+    );
+
+    setProducts(own);
+    setOrders(scopedOrders);
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -80,6 +106,7 @@ function ManagerContent() {
 
   const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
     const payload = {
       ...form,
       price: Number(form.price),
@@ -88,38 +115,38 @@ function ManagerContent() {
       approvalStatus: 'pending',
     };
 
-    if (editId) {
-      await apiRequest(`/api/products/${editId}`, {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
-      setNotice('Updated (pending admin approval).');
-    } else {
-      await apiRequest('/api/products', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      setNotice('Added (sent to admin for approval).');
-    }
+    try {
+      if (editId) {
+        await apiRequest(`/api/products/${editId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        setNotice('Updated (pending admin approval).');
+      } else {
+        await apiRequest('/api/products', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        setNotice('Added (sent to admin for approval).');
+      }
 
-    setEditId(null);
-    setForm({ ...INIT, storeName: user?.assignedStore || form.storeName });
-    await loadData();
+      setEditId(null);
+      setForm({ ...INIT, storeName: user?.assignedStore || form.storeName });
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the item');
+    }
   };
 
   const onDelete = async (id: string) => {
-    await apiRequest(`/api/products/${id}`, { method: 'DELETE' });
-    setProducts((prev) => prev.filter((p) => p._id !== id));
-    setNotice('Item removed.');
-  };
-
-  const onOrderStatus = async (orderId: string, status: 'pending' | 'prepared' | 'delivered') => {
-    await apiRequest(`/api/orders/${orderId}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
-    setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status } : o)));
-    setNotice(`Order marked as ${status}.`);
+    setError('');
+    try {
+      await apiRequest(`/api/products/${id}`, { method: 'DELETE' });
+      setProducts((prev) => prev.filter((p) => p._id !== id));
+      setNotice('Item removed.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the item');
+    }
   };
 
   return (
@@ -128,7 +155,7 @@ function ManagerContent() {
         <div className="mx-auto max-w-6xl px-4">
           <h1 className="text-2xl font-extrabold text-on-green">Manager Panel — {user?.assignedStore || 'My Store'}</h1>
           <p className="text-xs text-on-green">
-            Only your store items & orders appear here. New items need admin approval.
+            Only your own listings and the orders containing them appear here. New items need admin approval.
           </p>
         </div>
       </div>
@@ -136,6 +163,9 @@ function ManagerContent() {
       <div className="mx-auto max-w-6xl space-y-8 px-4 py-8">
         {notice && (
           <div className="rounded-xl border border-[#cfe2b8] bg-[#eef5e3] px-4 py-2.5 text-xs font-bold">{notice}</div>
+        )}
+        {error && (
+          <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700">{error}</div>
         )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -206,10 +236,7 @@ function ManagerContent() {
               className="w-full rounded-xl border border-[#cfe2b8] bg-white px-3 py-2 text-sm"
             />
             <div className="flex gap-2">
-              <button
-                type="submit"
-                className="btn-primary-green flex-1 rounded-xl border border-[#cfe2b8] py-2.5 text-xs"
-              >
+              <button type="submit" className="btn-primary-green flex-1 rounded-xl border border-[#cfe2b8] py-2.5 text-xs">
                 {editId ? 'Update' : 'Submit for Approval'}
               </button>
               {editId && (
@@ -228,78 +255,120 @@ function ManagerContent() {
           </form>
 
           <div className="space-y-2.5 lg:col-span-7">
-            <h2 className="text-base font-extrabold">My Items ({products.length})</h2>
-            {products.map((p) => (
-              <div
-                key={p._id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#cfe2b8] bg-white p-3.5"
-              >
-                <div>
-                  <p className="text-sm font-bold">{p.name}</p>
-                  <p className="text-xs text-[#0f1710]/70">
-                    ৳{p.price}/{p.unit} • Stock: {p.stock} •{' '}
-                    <span className="font-bold">{p.approvalStatus || 'pending'}</span>
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditId(p._id);
-                      setForm({
-                        name: p.name,
-                        category: p.category,
-                        storeName: p.storeName,
-                        unit: p.unit,
-                        price: String(p.price),
-                        stock: String(p.stock),
-                        description: '',
-                        image: INIT.image,
-                      });
-                    }}
-                    className="rounded-lg border border-[#cfe2b8] px-2.5 py-1 text-xs font-bold"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDelete(p._id)}
-                    className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700"
-                  >
-                    Delete
-                  </button>
-                </div>
+            <h2 className="text-base font-extrabold">My Listings ({products.length})</h2>
+            {loading ? (
+              <div className="h-32 animate-pulse rounded-2xl border border-[#cfe2b8] bg-[#eef5e3]" />
+            ) : products.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#cfe2b8] bg-soft-olive-gradient p-6 text-center">
+                <p className="text-sm font-bold">No listings yet</p>
+                <p className="mt-1 text-xs text-[#0f1710]/70">Add your first store item using the form.</p>
               </div>
-            ))}
+            ) : (
+              products.map((p) => (
+                <div
+                  key={p._id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#cfe2b8] bg-white p-3.5"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#cfe2b8] bg-[#eef5e3]">
+                      <ProductImage src={p.image} alt={p.name} fill className="object-cover" sizes="48px" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold">{p.name}</p>
+                      <p className="text-xs text-[#0f1710]/70">
+                        ৳{p.price}/{p.unit} • Stock: {p.stock} •{' '}
+                        <span
+                          className={`font-bold ${
+                            p.approvalStatus === 'approved'
+                              ? 'text-[#235731]'
+                              : p.approvalStatus === 'rejected'
+                                ? 'text-red-600'
+                                : 'text-[#8a6d1a]'
+                          }`}
+                        >
+                          {p.approvalStatus || 'pending'}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditId(p._id);
+                        setForm({
+                          name: p.name,
+                          category: p.category,
+                          storeName: p.storeName,
+                          unit: p.unit,
+                          price: String(p.price),
+                          stock: String(p.stock),
+                          description: p.description || '',
+                          image: p.image || INIT.image,
+                        });
+                      }}
+                      className="rounded-lg border border-[#cfe2b8] px-2.5 py-1 text-xs font-bold"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDelete(p._id)}
+                      className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
         <div className="space-y-2.5">
-          <h2 className="text-base font-extrabold">My Store Orders ({orders.length})</h2>
-          {orders.map((o) => (
-            <div
-              key={o._id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#cfe2b8] bg-white p-4"
-            >
-              <div>
-                <p className="text-xs font-bold">
-                  ৳{o.totalAmount} • {o.deliveryAddress}
-                </p>
-                <p className="text-xs text-[#0f1710]/70">
-                  {o.items?.map((i) => `${i.name} ×${i.quantity}`).join(', ')}
-                </p>
-              </div>
-              <select
-                value={o.status || 'pending'}
-                onChange={(e) => onOrderStatus(o._id, e.target.value as 'pending' | 'prepared' | 'delivered')}
-                className="rounded-xl border border-[#cfe2b8] bg-white px-3 py-1.5 text-xs font-bold"
-              >
-                <option value="pending">Pending</option>
-                <option value="prepared">Prepared</option>
-                <option value="delivered">Delivered</option>
-              </select>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-extrabold">Orders For My Listings ({orders.length})</h2>
+            <p className="text-xs font-semibold text-[#0f1710]/60">Live status from MongoDB</p>
+          </div>
+
+          {loading ? (
+            <div className="h-32 animate-pulse rounded-2xl border border-[#cfe2b8] bg-[#eef5e3]" />
+          ) : orders.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#cfe2b8] bg-soft-olive-gradient p-6 text-center">
+              <p className="text-sm font-bold">No orders for your listings yet</p>
+              <p className="mt-1 text-xs text-[#0f1710]/70">
+                Orders containing your items will appear here automatically.
+              </p>
             </div>
-          ))}
+          ) : (
+            orders.map((o) => (
+              <div
+                key={o._id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#cfe2b8] bg-white p-4"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold">
+                    {o._id} • ৳{o.totalAmount} • {o.deliveryAddress}
+                  </p>
+                  <p className="text-xs text-[#0f1710]/70">
+                    {(o.items || []).map((i) => `${i.name} ×${i.quantity}`).join(', ')}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#0f1710]/55">
+                    {o.paymentMethod === 'virtual_card' ? 'Paid (Virtual Card)' : 'Cash on Delivery'} •{' '}
+                    {o.createdAt ? new Date(o.createdAt).toLocaleString() : ''}
+                  </p>
+                </div>
+
+                <span
+                  className={`rounded-full border px-3 py-1 text-xs font-black uppercase tracking-wide ${
+                    STATUS_STYLES[String(o.status)] || 'border-[#cfe2b8] bg-white text-[#0f1710]'
+                  }`}
+                >
+                  {o.status || 'pending'}
+                </span>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

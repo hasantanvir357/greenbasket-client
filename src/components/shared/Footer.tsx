@@ -1,8 +1,8 @@
 import React from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { cacheLife } from "next/cache";
 import { Mail, Phone, MapPin } from "lucide-react";
+import BrandWordmark from "@/components/shared/BrandWordmark";
 
 async function getCurrentYear() {
   "use cache";
@@ -16,17 +16,7 @@ export default async function Footer() {
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
         {/* Brand Summary */}
         <div className="space-y-3">
-          <Link
-            href="/"
-            className="btn-lift flex w-fit items-center gap-2 rounded-xl bg-primary-olive-gradient px-3 py-2 text-xl font-bold text-white shadow-sm"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20">
-              <Image src="/icon.svg" alt="GreenBasket logo" width={24} height={24} unoptimized className="h-6 w-6" />
-            </span>
-            <span>
-              Green<span className="text-[#dce8be]">Basket</span>
-            </span>
-          </Link>
+          <BrandWordmark tone="dark" size="md" className="btn-lift w-fit rounded-xl bg-primary-olive-gradient px-3 py-2 shadow-sm" />
           <p className="text-sm leading-relaxed text-[#526355]">
             Fresh grocery items, trusted local stores, and fast doorstep
             delivery crafted with an olive and green freshness experience.

@@ -2,18 +2,18 @@
 
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { UserPlus, Mail, Lock, User, Image as ImageIcon, Store, Sparkles, ArrowRight } from 'lucide-react';
 import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
 import GoogleSignInButton from '@/components/shared/GoogleSignInButton';
+import BrandWordmark from '@/components/shared/BrandWordmark';
 
 const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z]).{6,}$/;
 
 function getDefaultDashboard(role: string) {
   if (role === 'admin') return '/dashboard/admin';
-  if (role === 'store_manager') return '/dashboard/manager';
+  if (role === 'store_manager' || role === 'manager') return '/dashboard/manager';
   return '/dashboard/customer';
 }
 
@@ -26,7 +26,7 @@ function RegisterForm() {
   const [email, setEmail] = useState('');
   const [photoURL, setPhotoURL] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'customer' | 'store_manager'>('customer');
+  const [role, setRole] = useState<'customer' | 'manager'>('customer');
   const [assignedStore, setAssignedStore] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -50,7 +50,7 @@ function RegisterForm() {
           photoURL,
           password,
           role,
-          assignedStore: role === 'store_manager' ? assignedStore : '',
+          assignedStore: role === 'manager' ? assignedStore : '',
         }),
       });
 
@@ -94,19 +94,10 @@ function RegisterForm() {
         {/* Green + Light Olive Gradient Header -> White Text */}
         <div className="bg-primary-olive-gradient px-6 py-7 text-white">
           <div className="mb-3 flex items-center justify-between">
-            <span className="flex items-center gap-2.5">
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 ring-1 ring-white/40">
-                <Image src="/icon.svg" alt="GreenBasket logo" width={28} height={28} unoptimized className="h-7 w-7" priority />
-              </span>
-              <span className="text-lg font-extrabold text-white">
-                Green<span className="text-[#dce8be]">Basket</span>
-              </span>
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/40 bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
+            <BrandWordmark tone="dark" size="md" priority />
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/50 bg-white/20 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-white">
               <Sparkles className="h-3 w-3 text-white" />
-              <span className="text-white">Join</span>
-              <span className="text-white">Green</span>
-              <span className="text-[#dce8be]">Basket</span>
+              Join GreenBasket
             </span>
           </div>
 
@@ -175,11 +166,11 @@ function RegisterForm() {
               </label>
               <select
                 value={role}
-                onChange={(e) => setRole(e.target.value as 'customer' | 'store_manager')}
+                onChange={(e) => setRole(e.target.value as 'customer' | 'manager')}
                 className="w-full rounded-xl border border-[#cfe2b8] bg-white px-3.5 py-2.5 text-sm font-medium text-[#0f1710] focus:border-[#6cbd45] focus:outline-none"
               >
                 <option value="customer">Customer (Shopper)</option>
-                <option value="store_manager">Store Manager</option>
+                <option value="manager">Store Manager</option>
               </select>
             </div>
 
@@ -199,7 +190,7 @@ function RegisterForm() {
             </div>
           </div>
 
-          {role === 'store_manager' && (
+          {role === 'manager' && (
             <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
               <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#0f1710]">Store Name</label>
               <div className="relative">

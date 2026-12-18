@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Product image unavailable">
+  <defs>
+    <linearGradient id="gbFallback" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#eef8e5" />
+      <stop offset="60%" stop-color="#f9fdf5" />
+      <stop offset="100%" stop-color="#ffffff" />
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#gbFallback)" />
+  <rect x="24" y="24" width="752" height="552" rx="24" fill="none" stroke="#cfe2b8" stroke-width="4" stroke-dasharray="14 12" />
+  <g transform="translate(400 268)">
+    <path d="M-58 -30a58 58 0 0 1 116 0" fill="none" stroke="#6CBD45" stroke-width="16" stroke-linecap="round" />
+    <path d="M-78 -30h156l-23 116a34 34 0 0 1-33 26H-22a34 34 0 0 1-33-26L-78 -30z" fill="#6CBD45" />
+    <path d="M-72 6h144l-8 34H-64L-72 6z" fill="#14532d" opacity="0.35" />
+  </g>
+  <text
+    x="400"
+    y="470"
+    text-anchor="middle"
+    font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    font-size="34"
+    font-weight="700"
+    fill="#0f1710"
+  >
+    Image unavailable
+  </text>
+  <text
+    x="400"
+    y="512"
+    text-anchor="middle"
+    font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    font-size="24"
+    fill="#526355"
+  >
+    GreenBasket product photo could not be loaded
+  </text>
+</svg>

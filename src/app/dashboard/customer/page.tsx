@@ -1,59 +1,104 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import Image from 'next/image';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ShoppingCart, Package, Trash2, Plus, Minus, CheckCircle2, ArrowRight, MapPin } from 'lucide-react';
+import {
+  ShoppingCart,
+  Package,
+  Trash2,
+  Plus,
+  Minus,
+  CheckCircle2,
+  ArrowRight,
+  XCircle,
+  FlaskConical,
+} from 'lucide-react';
 import ProtectedRoute from '@/components/shared/ProtectedRoute';
-import { apiRequest, getStoredUser } from '@/lib/api';
+import ProductImage from '@/components/shared/ProductImage';
+import CheckoutPanel from '@/components/checkout/CheckoutPanel';
+import OrderSuccessCard from '@/components/checkout/OrderSuccessCard';
+import { OrderRecord, cancelOrder, fetchMyOrders } from '@/lib/api';
+import { CartItem, readCart, writeCart } from '@/lib/cart';
 
-interface CartItem {
-  productId: string;
-  name: string;
-  price: number;
-  unit: string;
-  image: string;
-  storeName: string;
-  quantity: number;
-}
+type DashboardOrder = OrderRecord & { isSample?: boolean };
 
-interface OrderRecord {
-  _id: string;
-  totalAmount: number;
-  status: string;
-  deliveryAddress: string;
-  createdAt: string;
-  items: Array<{
-    name: string;
-    quantity: number;
-    price: number;
-  }>;
-}
+/**
+ * Clearly labelled demo history so the Orders tab is never empty while the
+ * MongoDB orders load. These are local-only and never hit the API.
+ */
+const SAMPLE_ORDERS: DashboardOrder[] = [
+  {
+    _id: 'SAMPLE-1001',
+    isSample: true,
+    items: [
+      { productId: 'sample-veg-1', name: 'Seasonal Mango Box', price: 315, quantity: 1 },
+      { productId: 'sample-milk-1', name: 'Fresh Full Cream Milk', price: 88, quantity: 2 },
+    ],
+    totalAmount: 491,
+    deliveryAddress: 'House 12, Road 5, Dhanmondi, Dhaka',
+    status: 'delivered',
+    paymentMethod: 'cod',
+    paymentStatus: 'pending',
+    customerName: 'Sample Shopper',
+    createdAt: '2026-09-18T10:15:00.000Z',
+  },
+  {
+    _id: 'SAMPLE-1002',
+    isSample: true,
+    items: [{ productId: 'sample-meat-1', name: 'Chicken Breast Cut', price: 295, quantity: 2 }],
+    totalAmount: 590,
+    deliveryAddress: 'Flat B4, Mirpur DOHS, Dhaka',
+    status: 'confirmed',
+    paymentMethod: 'virtual_card',
+    paymentStatus: 'paid',
+    customerName: 'Sample Shopper',
+    createdAt: '2026-10-02T16:40:00.000Z',
+  },
+  {
+    _id: 'SAMPLE-1003',
+    isSample: true,
+    items: [
+      { productId: 'sample-fish-1', name: 'Fresh Rui Fish', price: 350, quantity: 1 },
+      { productId: 'sample-egg-1', name: 'Farm Fresh Eggs', price: 11, quantity: 12 },
+    ],
+    totalAmount: 482,
+    deliveryAddress: 'Road 9, Gulshan 1, Dhaka',
+    status: 'delivered',
+    paymentMethod: 'cod',
+    paymentStatus: 'pending',
+    customerName: 'Sample Shopper',
+    createdAt: '2026-10-21T09:05:00.000Z',
+  },
+];
 
-function readCart(): CartItem[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem('gb_cart');
-    return raw ? (JSON.parse(raw) as CartItem[]) : [];
-  } catch {
-    return [];
-  }
+const CANCELABLE = new Set(['pending', 'confirmed']);
+
+function readCartFromStorage(): CartItem[] {
+  return readCart();
 }
 
 function CustomerDashboardContent() {
-  const user = getStoredUser();
-  const [activeTab, setActiveTab] = useState<'cart' | 'orders'>('cart');
-  const [cart, setCart] = useState<CartItem[]>(() => readCart());
-  const [address, setAddress] = useState('');
-  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get('tab');
+
+  // Derived straight from the URL — no effect, no state drift when links push
+  // `?tab=orders` / `?tab=cart`.
+  const activeTab: 'cart' | 'orders' = urlTab === 'orders' ? 'orders' : 'cart';
+
+  const [cart, setCart] = useState<CartItem[]>(() => readCartFromStorage());
+  const [orders, setOrders] = useState<DashboardOrder[]>([]);
+  const [sampleOrders, setSampleOrders] = useState<DashboardOrder[]>(SAMPLE_ORDERS);
   const [loadingOrders, setLoadingOrders] = useState(false);
-  const [placingOrder, setPlacingOrder] = useState(false);
+  const [placedOrder, setPlacedOrder] = useState<OrderRecord | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const syncCart = () => setCart(readCart());
+    const syncCart = () => setCart(readCartFromStorage());
     window.addEventListener('gb-cart-change', syncCart);
     return () => window.removeEventListener('gb-cart-change', syncCart);
   }, []);
@@ -69,8 +114,8 @@ function CustomerDashboardContent() {
       setLoadingOrders(true);
       setError('');
       try {
-        const data = await apiRequest<{ success: boolean; orders: OrderRecord[] }>('/api/orders/my-orders');
-        if (active) setOrders(data.orders || []);
+        const list = await fetchMyOrders();
+        if (active) setOrders(list);
       } catch (err) {
         if (active) {
           setError(err instanceof Error ? err.message : 'Could not load your orders');
@@ -80,7 +125,7 @@ function CustomerDashboardContent() {
       }
     };
 
-    loadOrders();
+    void loadOrders();
     return () => {
       active = false;
     };
@@ -88,8 +133,7 @@ function CustomerDashboardContent() {
 
   const saveCart = (updated: CartItem[]) => {
     setCart(updated);
-    localStorage.setItem('gb_cart', JSON.stringify(updated));
-    window.dispatchEvent(new Event('gb-cart-change'));
+    writeCart(updated);
   };
 
   const updateQty = (productId: string, delta: number) => {
@@ -103,40 +147,97 @@ function CustomerDashboardContent() {
     saveCart(cart.filter((item) => item.productId !== productId));
   };
 
-  const totalAmount = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  /** Cancels a live MongoDB order; sample rows are simply removed locally. */
+  const handleCancel = async (order: DashboardOrder) => {
+    if (order.isSample) {
+      setSampleOrders((prev) => prev.filter((entry) => entry._id !== order._id));
+      setMessage('Sample order removed.');
+      return;
+    }
 
-  const handlePlaceOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (cart.length === 0) return;
-
+    setCancellingId(order._id);
     setError('');
     setMessage('');
-    setPlacingOrder(true);
-
     try {
-      await apiRequest('/api/orders', {
-        method: 'POST',
-        body: JSON.stringify({
-          items: cart.map((item) => ({
-            product: item.productId,
-            name: item.name,
-            price: item.price,
-            quantity: item.quantity,
-          })),
-          totalAmount,
-          deliveryAddress: address.trim(),
-        }),
-      });
-
-      saveCart([]);
-      setAddress('');
-      setMessage('Order placed successfully!');
-      setActiveTab('orders');
+      const updated = await cancelOrder(order._id);
+      setOrders((prev) =>
+        prev.map((entry) => (entry._id === order._id ? { ...entry, status: updated?.status || 'cancelled' } : entry)),
+      );
+      setMessage('Order cancelled successfully. Reserved stock has been restored.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to place order');
+      setError(err instanceof Error ? err.message : 'Could not cancel this order');
     } finally {
-      setPlacingOrder(false);
+      setCancellingId(null);
     }
+  };
+
+  const handleOrderPlaced = (order: OrderRecord) => {
+    setPlacedOrder(order);
+    setCart(readCart());
+  };
+
+  const goToTab = (tab: 'cart' | 'orders') => {
+    setPlacedOrder(null);
+    setMessage('');
+    setError('');
+    router.push(`/dashboard/customer?tab=${tab}`);
+  };
+
+  const showOrdersTab = () => goToTab('orders');
+
+  const renderOrderRow = (order: DashboardOrder) => {
+    const canCancel = !order.isSample && CANCELABLE.has(String(order.status));
+
+    return (
+      <div
+        key={order._id}
+        className={`rounded-2xl border p-5 shadow-xs ${
+          order.isSample ? 'border-dashed border-[#a8dc7a] bg-[#fbfdf8]' : 'border-[#cfe2b8] bg-white'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eef5e3] pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold text-[#0f1710]/65">Order ID: {order._id}</p>
+            {order.isSample && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#a8dc7a] bg-[#eef5e3] px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#235731]">
+                <FlaskConical className="h-3 w-3" />
+                Sample / Demo Order
+              </span>
+            )}
+          </div>
+          <span className="rounded-full bg-primary-olive-gradient px-3 py-1 text-xs font-bold uppercase text-on-green">
+            {order.status || 'pending'}
+          </span>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div className="min-w-0">
+            <p className="text-[#0f1710]/80">
+              {order.items?.map((i) => `${i.name} × ${i.quantity}`).join(', ')}
+            </p>
+            <p className="mt-1 text-xs text-[#0f1710]/60">
+              Delivery: {order.deliveryAddress || '—'}
+              {order.createdAt ? ` • ${new Date(order.createdAt).toLocaleDateString()}` : ''}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <p className="text-base font-extrabold text-[#0f1710]">৳{order.totalAmount}</p>
+            {canCancel && (
+              <button
+                type="button"
+                onClick={() => void handleCancel(order)}
+                disabled={cancellingId === order._id}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-60"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                {cancellingId === order._id ? 'Cancelling...' : 'Cancel'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -146,7 +247,7 @@ function CustomerDashboardContent() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <h1 className="text-3xl font-extrabold text-on-green">Customer Dashboard</h1>
           <p className="mt-1 text-sm text-on-green">
-            Welcome, {user?.name}. Manage your grocery cart and track your orders.
+            Welcome back. Manage your grocery basket, check out, and track your orders.
           </p>
         </div>
       </div>
@@ -156,10 +257,7 @@ function CustomerDashboardContent() {
         <div className="mb-8 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => {
-              setActiveTab('cart');
-              setMessage('');
-            }}
+            onClick={() => goToTab('cart')}
             className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition ${
               activeTab === 'cart'
                 ? 'btn-primary-green border border-[#cfe2b8]'
@@ -172,7 +270,7 @@ function CustomerDashboardContent() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('orders')}
+            onClick={() => goToTab('orders')}
             className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition ${
               activeTab === 'orders'
                 ? 'btn-primary-green border border-[#cfe2b8]'
@@ -197,10 +295,12 @@ function CustomerDashboardContent() {
           </div>
         )}
 
-        {/* Cart Tab */}
+        {/* Cart + Checkout Tab */}
         {activeTab === 'cart' && (
           <>
-            {cart.length === 0 ? (
+            {placedOrder ? (
+              <OrderSuccessCard order={placedOrder} onViewOrders={showOrdersTab} />
+            ) : cart.length === 0 ? (
               <div className="rounded-3xl border border-[#cfe2b8] bg-soft-olive-gradient p-10 text-center">
                 <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-[#0f1710]/55" />
                 <h2 className="text-lg font-bold text-[#0f1710]">Your basket is empty</h2>
@@ -218,7 +318,7 @@ function CustomerDashboardContent() {
             ) : (
               <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
                 {/* Cart Items List */}
-                <div className="space-y-4 lg:col-span-8">
+                <div className="space-y-4 lg:col-span-7">
                   {cart.map((item) => (
                     <motion.div
                       key={item.productId}
@@ -226,9 +326,9 @@ function CustomerDashboardContent() {
                       className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#cfe2b8] bg-white p-4 shadow-xs"
                     >
                       <div className="flex items-center gap-4">
-                        <div className="relative h-16 w-16 overflow-hidden rounded-xl border border-[#cfe2b8] bg-[#eef5e3]">
-                          <Image src={item.image} alt={item.name} fill unoptimized className="object-cover" />
-                        </div>
+                        <span className="relative block h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#cfe2b8] bg-[#eef5e3]">
+                          <ProductImage src={item.image} alt={item.name} fill className="object-cover" sizes="64px" />
+                        </span>
                         <div>
                           <h3 className="text-sm font-bold text-[#0f1710]">{item.name}</h3>
                           <p className="text-xs text-[#0f1710]/70">
@@ -241,6 +341,7 @@ function CustomerDashboardContent() {
                         <div className="inline-flex items-center rounded-lg border border-[#cfe2b8] bg-white">
                           <button
                             type="button"
+                            aria-label={`Decrease quantity of ${item.name}`}
                             onClick={() => updateQty(item.productId, -1)}
                             className="p-2 text-[#0f1710] hover:bg-[#eef5e3]"
                           >
@@ -249,6 +350,7 @@ function CustomerDashboardContent() {
                           <span className="min-w-8 text-center text-xs font-bold">{item.quantity}</span>
                           <button
                             type="button"
+                            aria-label={`Increase quantity of ${item.name}`}
                             onClick={() => updateQty(item.productId, 1)}
                             className="p-2 text-[#0f1710] hover:bg-[#eef5e3]"
                           >
@@ -263,7 +365,7 @@ function CustomerDashboardContent() {
                         <button
                           type="button"
                           onClick={() => removeItem(item.productId)}
-                          aria-label="Remove item"
+                          aria-label={`Remove ${item.name}`}
                           className="rounded-lg p-2 text-red-600 hover:bg-red-50"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -273,54 +375,10 @@ function CustomerDashboardContent() {
                   ))}
                 </div>
 
-                {/* Order Checkout Box */}
-                <form
-                  onSubmit={handlePlaceOrder}
-                  className="h-fit space-y-5 rounded-2xl border border-[#cfe2b8] bg-soft-olive-gradient p-6 lg:col-span-4"
-                >
-                  <h2 className="text-lg font-extrabold text-[#0f1710]">Order Summary</h2>
-
-                  <div className="space-y-2 border-b border-[#cfe2b8] pb-4 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-[#0f1710]/75">Items Subtotal</span>
-                      <span className="font-bold">৳{totalAmount}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#0f1710]/75">Delivery</span>
-                      <span className="font-bold text-[#0f1710]">Free</span>
-                    </div>
-                  </div>
-
-                  <div className="flex justify-between text-base font-extrabold text-[#0f1710]">
-                    <span>Total</span>
-                    <span>৳{totalAmount}</span>
-                  </div>
-
-                  <div>
-                    <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase text-[#0f1710]">
-                      <MapPin className="h-3.5 w-3.5" />
-                      Delivery Address
-                    </label>
-                    <textarea
-                      required
-                      rows={3}
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      placeholder="House, road, area (e.g. Lalbagh, Dhaka)"
-                      className="w-full rounded-xl border border-[#cfe2b8] bg-white p-3 text-sm text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
-                    />
-                  </div>
-
-                  <motion.button
-                    type="submit"
-                    disabled={placingOrder}
-                    whileHover={{ y: -2 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="btn-primary-green w-full rounded-xl border border-[#cfe2b8] py-3 text-sm disabled:opacity-60"
-                  >
-                    {placingOrder ? 'Placing Order...' : 'Place Order'}
-                  </motion.button>
-                </form>
+                {/* Live cart checkout: COD or simulated Virtual Card */}
+                <div className="lg:col-span-5">
+                  <CheckoutPanel items={cart} showItems={false} onOrderPlaced={handleOrderPlaced} />
+                </div>
               </div>
             )}
           </>
@@ -328,39 +386,47 @@ function CustomerDashboardContent() {
 
         {/* Orders History Tab */}
         {activeTab === 'orders' && (
-          <div className="space-y-4">
-            {loadingOrders ? (
-              <div className="h-40 animate-pulse rounded-2xl border border-[#cfe2b8] bg-[#eef5e3]" />
-            ) : orders.length === 0 ? (
-              <div className="rounded-2xl border border-[#cfe2b8] bg-soft-olive-gradient p-10 text-center">
-                <Package className="mx-auto mb-3 h-10 w-10 text-[#0f1710]/55" />
-                <p className="font-bold text-[#0f1710]">No orders yet</p>
-                <p className="mt-1 text-sm text-[#0f1710]/75">
-                  Orders you place will appear here with live status updates.
+          <div className="space-y-8">
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-[#0f1710]">Your Orders (MongoDB)</h2>
+                <p className="text-xs font-semibold text-[#0f1710]/60">{orders.length} live order(s)</p>
+              </div>
+
+              {loadingOrders ? (
+                <div className="h-40 animate-pulse rounded-2xl border border-[#cfe2b8] bg-[#eef5e3]" />
+              ) : orders.length === 0 ? (
+                <div className="rounded-2xl border border-[#cfe2b8] bg-soft-olive-gradient p-8 text-center">
+                  <Package className="mx-auto mb-3 h-9 w-9 text-[#0f1710]/55" />
+                  <p className="font-bold text-[#0f1710]">No live orders yet</p>
+                  <p className="mt-1 text-sm text-[#0f1710]/75">
+                    Orders you place appear here with live status. Sample orders are listed below.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">{orders.map(renderOrderRow)}</div>
+              )}
+            </section>
+
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-[#0f1710]">
+                  <FlaskConical className="h-4 w-4 text-[#2e6f40]" />
+                  Sample Past Orders (demo data)
+                </h2>
+                <p className="text-xs font-semibold text-[#0f1710]/60">
+                  {sampleOrders.length} sample order(s) • never stored in the database
                 </p>
               </div>
-            ) : (
-              orders.map((order) => (
-                <div key={order._id} className="rounded-2xl border border-[#cfe2b8] bg-white p-5 shadow-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eef5e3] pb-3">
-                    <div>
-                      <p className="text-xs font-semibold text-[#0f1710]/65">Order ID: {order._id}</p>
-                      <p className="text-xs text-[#0f1710]/65">Delivery: {order.deliveryAddress}</p>
-                    </div>
-                    <span className="rounded-full bg-primary-olive-gradient px-3 py-1 text-xs font-bold uppercase text-on-green">
-                      {order.status || 'Pending'}
-                    </span>
-                  </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">
-                    <p className="text-[#0f1710]/80">
-                      {order.items?.map((i) => `${i.name} × ${i.quantity}`).join(', ')}
-                    </p>
-                    <p className="text-base font-extrabold text-[#0f1710]">৳{order.totalAmount}</p>
-                  </div>
+              {sampleOrders.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#a8dc7a] bg-[#fbfdf8] p-6 text-center text-sm text-[#0f1710]/70">
+                  All sample orders were removed.
                 </div>
-              ))
-            )}
+              ) : (
+                <div className="space-y-4">{sampleOrders.map(renderOrderRow)}</div>
+              )}
+            </section>
           </div>
         )}
       </div>
@@ -371,7 +437,9 @@ function CustomerDashboardContent() {
 export default function CustomerDashboardPage() {
   return (
     <ProtectedRoute allowedRoles={['customer']}>
-      <CustomerDashboardContent />
+      <Suspense fallback={<div className="py-16 text-center text-sm text-[#0f1710]">Loading dashboard...</div>}>
+        <CustomerDashboardContent />
+      </Suspense>
     </ProtectedRoute>
   );
 }

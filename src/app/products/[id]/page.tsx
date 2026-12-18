@@ -2,17 +2,14 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useParams, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ShoppingCart, Store, PackageCheck, Minus, Plus, Check, Tag } from 'lucide-react';
-import { apiRequest, getStoredUser } from '@/lib/api';
+import { ArrowLeft, ShoppingCart, Store, PackageCheck, Minus, Plus, Check, Tag, Zap, ListChecks } from 'lucide-react';
+import { getStoredUser } from '@/lib/api';
+import { addToCart } from '@/lib/cart';
+import { fetchProductById } from '@/lib/products';
+import ProductImage from '@/components/shared/ProductImage';
 import type { ProductItem } from '@/components/home/FeaturedProducts';
-
-interface SingleProductResponse {
-  success: boolean;
-  product: ProductItem;
-}
 
 function ProductSkeleton() {
   return (
@@ -45,9 +42,9 @@ function ProductDetails() {
       setError('');
 
       try {
-        const data = await apiRequest<SingleProductResponse>(`/api/products/${productId}`);
+        const loaded = await fetchProductById(productId);
         if (!active) return;
-        setProduct(data.product);
+        setProduct(loaded);
       } catch (err) {
         if (!active) return;
         setError(err instanceof Error ? err.message : 'Failed to load product details');
@@ -62,50 +59,43 @@ function ProductDetails() {
     };
   }, [productId]);
 
+  const requireLogin = (): boolean => {
+    if (getStoredUser()) return true;
+    router.push(`/login?redirect=${encodeURIComponent(`/products/${productId}`)}`);
+    return false;
+  };
+
+  const addCurrentToCart = (): boolean => {
+    if (!product) return false;
+    const effectivePrice =
+      product.discountPrice && product.discountPrice > 0 ? product.discountPrice : product.price;
+
+    addToCart(
+      {
+        productId: product._id,
+        name: product.name,
+        price: effectivePrice,
+        unit: product.unit,
+        image: product.image,
+        storeName: product.storeName,
+      },
+      quantity,
+    );
+    return true;
+  };
+
   const handleAddToCart = () => {
-    if (!product) return;
-    const user = getStoredUser();
-    if (!user) {
-      router.push(`/login?redirect=/products/${product._id}`);
-      return;
-    }
+    if (!product || product.stock <= 0 || !requireLogin()) return;
+    if (!addCurrentToCart()) return;
+    setAdded(true);
+    window.setTimeout(() => setAdded(false), 1500);
+  };
 
-    const effectivePrice = product.discountPrice && product.discountPrice > 0 ? product.discountPrice : product.price;
-
-    try {
-      const raw = localStorage.getItem('gb_cart');
-      const cart: Array<{
-        productId: string;
-        name: string;
-        price: number;
-        unit: string;
-        image: string;
-        storeName: string;
-        quantity: number;
-      }> = raw ? JSON.parse(raw) : [];
-
-      const idx = cart.findIndex((c) => c.productId === product._id);
-      if (idx > -1) {
-        cart[idx].quantity += quantity;
-      } else {
-        cart.push({
-          productId: product._id,
-          name: product.name,
-          price: effectivePrice,
-          unit: product.unit,
-          image: product.image,
-          storeName: product.storeName,
-          quantity,
-        });
-      }
-
-      localStorage.setItem('gb_cart', JSON.stringify(cart));
-      window.dispatchEvent(new Event('gb-cart-change'));
-      setAdded(true);
-      setTimeout(() => setAdded(false), 1500);
-    } catch {
-      // ignore storage write issues
-    }
+  /** Adds the item, then sends the shopper straight to checkout. */
+  const handleBuyNow = () => {
+    if (!product || product.stock <= 0 || !requireLogin()) return;
+    if (!addCurrentToCart()) return;
+    router.push('/checkout');
   };
 
   if (loading) {
@@ -151,12 +141,13 @@ function ProductDetails() {
         >
           {/* Product Image */}
           <div className="relative h-72 w-full overflow-hidden rounded-2xl border border-[#cfe2b8] bg-white sm:h-96">
-            <Image
+            <ProductImage
               src={product.image}
               alt={product.name}
               fill
-              unoptimized
               className="object-cover transition duration-500 hover:scale-105"
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              priority
             />
           </div>
 
@@ -216,27 +207,88 @@ function ProductDetails() {
                 </div>
               </div>
 
-              <motion.button
-                type="button"
-                disabled={product.stock <= 0}
-                onClick={handleAddToCart}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.98 }}
-                className="btn-primary-green flex w-full items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] py-3.5 text-sm disabled:opacity-50"
-              >
-                {added ? (
-                  <>
-                    <Check className="h-4 w-4 text-white" />
-                    <span>Added to Cart</span>
-                  </>
-                ) : (
-                  <>
-                    <ShoppingCart className="h-4 w-4 text-white" />
-                    <span>Add to Cart — ৳{effectivePrice * quantity}</span>
-                  </>
-                )}
-              </motion.button>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <motion.button
+                  type="button"
+                  disabled={product.stock <= 0}
+                  onClick={handleAddToCart}
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  className="btn-primary-green flex w-full items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] py-3.5 text-sm disabled:opacity-50"
+                >
+                  {added ? (
+                    <>
+                      <Check className="h-4 w-4 text-white" />
+                      <span>Added ✓ to Cart</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShoppingCart className="h-4 w-4 text-white" />
+                      <span>Add to Cart — ৳{effectivePrice * quantity}</span>
+                    </>
+                  )}
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  disabled={product.stock <= 0}
+                  onClick={handleBuyNow}
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#14532d] bg-[#14532d] py-3.5 text-sm font-bold text-white transition hover:bg-[#0f3d24] disabled:opacity-50"
+                >
+                  <Zap className="h-4 w-4 text-white" />
+                  <span>Buy Now — ৳{effectivePrice * quantity}</span>
+                </motion.button>
+              </div>
+
+              <p className="text-center text-xs text-[#0f1710]/70">
+                Buy Now adds this item to your basket and takes you straight to checkout.
+              </p>
             </div>
+          </div>
+        </motion.div>
+
+        {/* Full specifications */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, delay: 0.08 }}
+          className="mt-8 rounded-3xl border border-[#cfe2b8] bg-white p-6 shadow-xs sm:p-8"
+        >
+          <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#0f1710] sm:text-xl">
+            <ListChecks className="h-5 w-5 text-[#2e6f40]" />
+            Product Specifications
+          </h2>
+
+          <dl className="mt-5 grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              { label: 'Product ID', value: product._id || '—' },
+              { label: 'Category', value: product.category },
+              { label: 'Store / Vendor', value: product.storeName },
+              { label: 'Selling Unit', value: `per ${product.unit}` },
+              { label: 'Regular Price', value: `৳${product.price}` },
+              {
+                label: 'Selling Price',
+                value: `৳${effectivePrice}${product.discountPrice && product.discountPrice > 0 ? ` (save ৳${product.price - product.discountPrice})` : ''}`,
+              },
+              { label: 'Discount', value: product.discountPrice && product.discountPrice > 0 ? `৳${product.price - product.discountPrice} off` : 'No discount' },
+              { label: 'Stock Available', value: `${product.stock} ${product.unit}` },
+              { label: 'Availability', value: product.stock > 0 ? 'In stock' : 'Out of stock' },
+              { label: 'Featured Item', value: product.isFeatured ? 'Yes' : 'No' },
+              { label: 'Approval Status', value: product.approvalStatus || 'approved' },
+              { label: 'Delivery', value: 'Fast doorstep delivery' },
+            ].map((spec) => (
+              <div key={spec.label} className="border-b border-dashed border-[#eef5e3] py-2">
+                <dt className="text-[11px] font-bold uppercase tracking-wide text-[#0f1710]/55">{spec.label}</dt>
+                <dd className="mt-0.5 text-sm font-semibold text-[#0f1710]">{spec.value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="mt-6 rounded-2xl border border-[#cfe2b8] bg-soft-olive-gradient p-4">
+            <h3 className="text-sm font-extrabold text-[#0f1710]">Description</h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-[#0f1710]/80">{product.description}</p>
           </div>
         </motion.div>
       </div>

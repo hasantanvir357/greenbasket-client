@@ -1,10 +1,13 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ShoppingBag, ArrowRight, PackageOpen, ShoppingBasket, Carrot, Fish, Egg, Milk, Apple, Beef, Flame, Wheat, CupSoda } from 'lucide-react';
+import { ShoppingBag, ArrowRight, PackageOpen, ShoppingBasket, Carrot, Fish, Egg, Milk, Apple, Beef, Flame, Wheat, CupSoda, ShoppingCart, Check } from 'lucide-react';
+import { getStoredUser } from '@/lib/api';
+import { addToCart } from '@/lib/cart';
+import ProductImage from '@/components/shared/ProductImage';
 import { fetchProductsPage, type ProductItem } from '@/lib/products';
 
 export type { ProductItem };
@@ -29,9 +32,56 @@ const CATEGORY_ICON: Record<string, React.ComponentType<{ className?: string }>>
 export { CATEGORY_ICON };
 
 export default function FeaturedProducts() {
+  const router = useRouter();
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  // Independent per-card "Added ✓" state (one timer per product id).
+  const [addedIds, setAddedIds] = useState<Set<string>>(() => new Set());
+  const addTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  useEffect(() => {
+    const timers = addTimers.current;
+    return () => {
+      Object.values(timers).forEach((timer) => clearTimeout(timer));
+    };
+  }, []);
+
+  const markAdded = (id: string) => {
+    setAddedIds((prev) => new Set(prev).add(id));
+    if (addTimers.current[id]) clearTimeout(addTimers.current[id]);
+    addTimers.current[id] = setTimeout(() => {
+      delete addTimers.current[id];
+      setAddedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }, 1600);
+  };
+
+  const handleAddToCart = (item: ProductItem) => {
+    if (!getStoredUser()) {
+      router.push(`/login?redirect=${encodeURIComponent('/')}`);
+      return;
+    }
+    if (!item._id) return;
+
+    const effectivePrice = item.discountPrice && item.discountPrice > 0 ? item.discountPrice : item.price;
+    addToCart(
+      {
+        productId: item._id,
+        name: item.name,
+        price: effectivePrice,
+        unit: item.unit,
+        image: item.image,
+        storeName: item.storeName,
+      },
+      1,
+    );
+    markAdded(item._id);
+  };
 
   useEffect(() => {
     let active = true;
@@ -96,7 +146,7 @@ export default function FeaturedProducts() {
             const CatIcon = CATEGORY_ICON[item.category] || Carrot;
             return (
               <motion.div
-                key={item._id}
+                key={item._id || item.name}
                 initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
@@ -106,7 +156,13 @@ export default function FeaturedProducts() {
               >
                 <div>
                   <div className="relative mb-4 h-44 overflow-hidden rounded-xl bg-soft-olive-gradient">
-                    <Image src={item.image} alt={item.name} fill unoptimized className="object-cover transition duration-300 hover:scale-[1.03]" sizes="(max-width: 1024px) 100vw, 33vw" />
+                    <ProductImage
+                      src={item.image}
+                      alt={item.name}
+                      fill
+                      className="object-cover transition duration-300 hover:scale-[1.03]"
+                      sizes="(max-width: 1024px) 100vw, 33vw"
+                    />
                   </div>
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-olive-gradient px-2.5 py-1 font-bold text-white">
@@ -118,16 +174,47 @@ export default function FeaturedProducts() {
                   <h3 className="mt-2.5 text-lg font-bold text-[#0f1710]">{item.name}</h3>
                   <p className="mt-1 line-clamp-2 text-sm text-[#0f1710]/75">{item.description}</p>
                 </div>
-                <div className="mt-5 flex items-center justify-between border-t border-[#eef5e3] pt-4">
-                  <div>
-                    <span className="text-lg font-extrabold text-[#0f1710]">৳{effectivePrice}</span>
-                    <span className="ml-1 text-xs text-[#0f1710]/70">/ {item.unit}</span>
-                    {item.discountPrice && item.discountPrice > 0 && <span className="ml-2 text-xs text-[#0f1710]/50 line-through">৳{item.price}</span>}
+                <div className="mt-5 space-y-3 border-t border-[#eef5e3] pt-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div>
+                      <span className="text-lg font-extrabold text-[#0f1710]">৳{effectivePrice}</span>
+                      <span className="ml-1 text-xs text-[#0f1710]/70">/ {item.unit}</span>
+                      {item.discountPrice && item.discountPrice > 0 && (
+                        <span className="ml-2 text-xs text-[#0f1710]/50 line-through">৳{item.price}</span>
+                      )}
+                    </div>
+                    <span className={`text-xs font-bold ${item.stock > 0 ? 'text-[#2e6f40]' : 'text-red-600'}`}>
+                      {item.stock > 0 ? `Stock ${item.stock}` : 'Out of stock'}
+                    </span>
                   </div>
-                  <Link href={`/products/${item._id}`} className="btn-primary-green inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs">
-                    <ShoppingBag className="h-3.5 w-3.5 text-white" />
-                    Details
-                  </Link>
+
+                  <div className="flex gap-2">
+                    <Link
+                      href={`/products/${item._id}`}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#cfe2b8] bg-white px-3 py-2 text-xs font-bold text-[#0f1710] transition hover:bg-[#eef5e3]"
+                    >
+                      <ShoppingBag className="h-3.5 w-3.5" />
+                      Details
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={item.stock <= 0}
+                      onClick={() => handleAddToCart(item)}
+                      className="btn-primary-green inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs disabled:opacity-50"
+                    >
+                      {addedIds.has(item._id) ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-white" />
+                          Added ✓
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingCart className="h-3.5 w-3.5 text-white" />
+                          Add to Cart
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </motion.div>
             );

@@ -1,11 +1,12 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Search, ShoppingCart, SlidersHorizontal, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import { getStoredUser } from '@/lib/api';
+import { addToCart } from '@/lib/cart';
+import ProductImage from '@/components/shared/ProductImage';
 import { CATEGORY_ICON, type ProductItem } from '@/components/home/FeaturedProducts';
 import { SHOP_CATEGORIES, fetchProductsPage } from '@/lib/products';
 
@@ -33,7 +34,31 @@ function ShopContent() {
   const [totalItems, setTotalItems] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [addedId, setAddedId] = useState<string | null>(null);
+
+  // Per-card "Added ✓" state. Each product id keeps its own timer so clicking
+  // one card never flips the badge on any other card.
+  const [addedIds, setAddedIds] = useState<Set<string>>(() => new Set());
+  const addTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  useEffect(() => {
+    const timers = addTimers.current;
+    return () => {
+      Object.values(timers).forEach((timer) => clearTimeout(timer));
+    };
+  }, []);
+
+  const markAdded = (id: string) => {
+    setAddedIds((prev) => new Set(prev).add(id));
+    if (addTimers.current[id]) clearTimeout(addTimers.current[id]);
+    addTimers.current[id] = setTimeout(() => {
+      delete addTimers.current[id];
+      setAddedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }, 1600);
+  };
 
   useEffect(() => {
     let active = true;
@@ -77,46 +102,28 @@ function ShopContent() {
   const handleAddToCart = (item: ProductItem) => {
     const user = getStoredUser();
     if (!user) {
-      router.push(`/login?redirect=/shop`);
+      router.push(`/login?redirect=${encodeURIComponent('/shop')}`);
       return;
     }
 
+    const productId = item._id;
+    if (!productId) return;
+
     const effectivePrice = item.discountPrice && item.discountPrice > 0 ? item.discountPrice : item.price;
 
-    try {
-      const raw = localStorage.getItem('gb_cart');
-      const cart: Array<{
-        productId: string;
-        name: string;
-        price: number;
-        unit: string;
-        image: string;
-        storeName: string;
-        quantity: number;
-      }> = raw ? JSON.parse(raw) : [];
+    addToCart(
+      {
+        productId,
+        name: item.name,
+        price: effectivePrice,
+        unit: item.unit,
+        image: item.image,
+        storeName: item.storeName,
+      },
+      1,
+    );
 
-      const existingIdx = cart.findIndex((c) => c.productId === item._id);
-      if (existingIdx > -1) {
-        cart[existingIdx].quantity += 1;
-      } else {
-        cart.push({
-          productId: item._id,
-          name: item.name,
-          price: effectivePrice,
-          unit: item.unit,
-          image: item.image,
-          storeName: item.storeName,
-          quantity: 1,
-        });
-      }
-
-      localStorage.setItem('gb_cart', JSON.stringify(cart));
-      window.dispatchEvent(new Event('gb-cart-change'));
-      setAddedId(item._id);
-      setTimeout(() => setAddedId(null), 1400);
-    } catch {
-      // ignore storage write issues
-    }
+    markAdded(productId);
   };
 
   return (
@@ -278,12 +285,18 @@ function ShopContent() {
 
               return (
                 <div
-                  key={item._id}
+                  key={item._id || item.name}
                   className="flex flex-col justify-between rounded-2xl border border-[#cfe2b8] bg-white p-5 text-[#0f1710] shadow-xs transition hover:shadow-md"
                 >
                   <div>
                     <div className="relative mb-4 h-44 overflow-hidden rounded-xl bg-soft-olive-gradient">
-                      <Image src={item.image} alt={item.name} fill unoptimized className="object-cover" sizes="(max-width: 1024px) 100vw, 33vw" />
+                      <ProductImage
+                        src={item.image}
+                        alt={item.name}
+                        fill
+                        className="object-cover"
+                        sizes="(max-width: 1024px) 100vw, 33vw"
+                      />
                     </div>
 
                     <div className="flex items-center justify-between gap-2 text-xs">
@@ -322,10 +335,10 @@ function ShopContent() {
                         onClick={() => handleAddToCart(item)}
                         className="btn-primary-green inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs disabled:opacity-50"
                       >
-                        {addedId === item._id ? (
+                        {addedIds.has(item._id) ? (
                           <>
                             <Check className="h-3.5 w-3.5 text-white" />
-                            Added
+                            Added ✓
                           </>
                         ) : (
                           <>

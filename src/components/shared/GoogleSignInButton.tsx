@@ -6,9 +6,13 @@ import { API_BASE_URL, AuthUser, setAuthSession } from '@/lib/api';
 
 interface GoogleSignInButtonProps {
   mode?: 'login' | 'register';
-  role?: 'customer' | 'store_manager';
+  role?: 'customer' | 'store_manager' | 'manager';
   redirectTo?: string | null;
   onError?: (message: string) => void;
+  /** When provided, the raw credential is handed to the caller instead of being exchanged here. */
+  onCredential?: (credential: string) => void;
+  /** Extra query string for the no-JS fallback link (e.g. `mode=register&role=customer`). */
+  fallbackQuery?: string;
 }
 
 interface GoogleJwtPayload {
@@ -37,7 +41,7 @@ function decodeGoogleCredential(credential: string): GoogleJwtPayload | null {
 
 function dashboardByRole(role: string) {
   if (role === 'admin') return '/dashboard/admin';
-  if (role === 'store_manager') return '/dashboard/manager';
+  if (role === 'store_manager' || role === 'manager') return '/dashboard/manager';
   return '/dashboard/customer';
 }
 
@@ -46,6 +50,8 @@ export default function GoogleSignInButton({
   role = 'customer',
   redirectTo,
   onError,
+  onCredential,
+  fallbackQuery,
 }: GoogleSignInButtonProps) {
   const router = useRouter();
   const buttonRef = useRef<HTMLDivElement | null>(null);
@@ -60,6 +66,12 @@ export default function GoogleSignInButton({
     const handleCredential = async (response: { credential?: string }) => {
       if (!response.credential) {
         onError?.('Google did not return a credential token.');
+        return;
+      }
+
+      // The login/register pages exchange the credential themselves.
+      if (onCredential) {
+        onCredential(response.credential);
         return;
       }
 
@@ -151,8 +163,8 @@ export default function GoogleSignInButton({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, mode, role, redirectTo]);
 
-  const fallbackHref = `${API_BASE_URL}/api/auth/google?mode=${mode}&role=${role}${
-    redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''
+  const fallbackHref = `${API_BASE_URL}/api/auth/google?${fallbackQuery || `mode=${mode}&role=${role}`}${
+    !fallbackQuery && redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''
   }`;
 
   return (

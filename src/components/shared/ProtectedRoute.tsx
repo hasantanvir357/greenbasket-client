@@ -14,7 +14,7 @@ interface ProtectedRouteProps {
 
 function getDashboardByRole(role: string) {
   if (role === 'admin') return '/dashboard/admin';
-  if (role === 'store_manager') return '/dashboard/manager';
+  if (role === 'store_manager' || role === 'manager') return '/dashboard/manager';
   return '/dashboard/customer';
 }
 
@@ -38,7 +38,8 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
         return;
       }
 
-      const currentRole = user.role as UserRole;
+      // The API stores managers as `manager`; legacy clients used `store_manager`.
+      const currentRole: UserRole = user.role === 'manager' ? 'store_manager' : (user.role as UserRole);
       if (!allowedRoles.includes(currentRole)) {
         router.replace(getDashboardByRole(user.role));
         return;

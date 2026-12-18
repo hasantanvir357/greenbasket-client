@@ -2,6 +2,8 @@ import { apiRequest } from './api';
 
 export interface ProductItem {
   _id: string;
+  /** The API normalizes products with `id`; we mirror it so either works. */
+  id?: string;
   name: string;
   description: string;
   category: string;
@@ -12,6 +14,34 @@ export interface ProductItem {
   stock: number;
   image: string;
   isFeatured?: boolean;
+  approvalStatus?: string;
+}
+
+/** Raw product as it arrives from the API (`id`) or the seed file (`_id`). */
+export type RawProduct = Partial<ProductItem> & { id?: string; _id?: string };
+
+/**
+ * The server returns `id`, the seed JSON returns `_id`. Normalizing here means
+ * every card gets a real, unique key — previously `item._id` was `undefined`
+ * for API products, which made every "Added" badge toggle at once.
+ */
+export function normalizeProduct(raw: RawProduct): ProductItem {
+  const id = raw._id || raw.id || '';
+  return {
+    _id: id,
+    id,
+    name: raw.name || 'Untitled product',
+    description: raw.description || '',
+    category: raw.category || 'Other',
+    storeName: raw.storeName || 'GreenBasket Store',
+    unit: raw.unit || 'pc',
+    price: Number(raw.price) || 0,
+    discountPrice: raw.discountPrice ?? null,
+    stock: Number(raw.stock) || 0,
+    image: raw.image || '',
+    isFeatured: Boolean(raw.isFeatured),
+    approvalStatus: raw.approvalStatus,
+  };
 }
 
 export interface ShopCategory {
@@ -63,9 +93,27 @@ async function loadSeedProducts(): Promise<ProductItem[]> {
     const res = await fetch('/data/products.json', { cache: 'no-store' });
     if (!res.ok) return [];
     const data = await res.json();
-    return (Array.isArray(data) ? data : data.products) || [];
+    const list: RawProduct[] = Array.isArray(data) ? data : data.products || [];
+    return list.map(normalizeProduct);
   } catch {
     return [];
+  }
+}
+
+/**
+ * Single product by id. Falls back to the local seed catalogue when the API is
+ * unreachable so `/products/[id]` still renders instead of erroring out.
+ */
+export async function fetchProductById(id: string): Promise<ProductItem> {
+  try {
+    const data = await apiRequest<{ product?: RawProduct }>(`/api/products/${encodeURIComponent(id)}`);
+    if (!data.product) throw new Error('Product not found');
+    return normalizeProduct(data.product);
+  } catch (err) {
+    const all = await loadSeedProducts();
+    const found = all.find((product) => product._id === id);
+    if (found) return found;
+    throw err instanceof Error ? err : new Error('Product not found');
   }
 }
 
@@ -81,10 +129,10 @@ export async function fetchProductsPage(query: ProductQuery = {}): Promise<Produ
     if (query.discounted) params.set('discounted', 'true');
     if (query.maxPrice != null && !Number.isNaN(query.maxPrice)) params.set('maxPrice', String(query.maxPrice));
 
-    const data = await apiRequest<{ products: ProductItem[]; pagination?: { total: number; totalPages: number } }>(
+    const data = await apiRequest<{ products: RawProduct[]; pagination?: { total: number; totalPages: number } }>(
       `/api/products?${params.toString()}`,
     );
-    const products = data.products || [];
+    const products = (data.products || []).map(normalizeProduct);
     return {
       products,
       total: data.pagination?.total ?? products.length,
