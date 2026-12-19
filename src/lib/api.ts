@@ -230,6 +230,7 @@ export interface AppUser {
   role: 'customer' | 'manager' | 'store_manager' | 'admin' | string;
   assignedStore?: string;
   isActive?: boolean;
+  isBanned?: boolean;
   createdAt?: string;
 }
 
@@ -377,6 +378,11 @@ export async function updateUserRole(
     body: JSON.stringify(assignedStore === undefined ? { role } : { role, assignedStore }),
   });
   return requireRecord<AppUser>(data, 'user', `PATCH /api/users/${userId}/role`);
+}
+
+/** PATCH /api/users/:id/ban — admin bans a user (never themselves). */
+export async function banUser(userId: string): Promise<void> {
+  await apiRequest(`/api/users/${userId}/ban`, { method: 'PATCH' });
 }
 
 /** DELETE /api/users/:id — admin removes a user (never themselves). */

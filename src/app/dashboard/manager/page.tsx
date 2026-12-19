@@ -104,6 +104,31 @@ function ManagerContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Optional file upload: store a small image as a data-URI the API accepts. */
+  const handleImageFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError('');
+
+    if (!file.type.startsWith('image/')) {
+      setError('Please choose an image file.');
+      return;
+    }
+    if (file.size > 1_000_000) {
+      setError('Please choose an image smaller than 1 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setForm((prev) => ({ ...prev, image: reader.result as string }));
+      }
+    };
+    reader.onerror = () => setError('Could not read the selected image.');
+    reader.readAsDataURL(file);
+  };
+
   const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -190,6 +215,9 @@ function ManagerContent() {
                 <option>Vegetables</option>
                 <option>Fruits</option>
                 <option>Meats</option>
+                <option>Fish</option>
+                <option>Eggs</option>
+                <option>Milk</option>
                 <option>Dairy</option>
                 <option>Spices</option>
               </select>
@@ -235,6 +263,36 @@ function ManagerContent() {
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               className="w-full rounded-xl border border-[#cfe2b8] bg-white px-3 py-2 text-sm"
             />
+
+            {/* Product image: http(s) URL, or a small local file uploaded as a data-URI. */}
+            <div className="space-y-2 rounded-xl border border-[#cfe2b8] bg-white p-3">
+              <label htmlFor="manager-image-url" className="block text-xs font-bold uppercase tracking-wide">
+                Product Image
+              </label>
+              <div className="flex items-center gap-3">
+                <span className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#cfe2b8] bg-[#eef5e3]">
+                  <ProductImage src={form.image} alt="Product preview" fill className="object-cover" sizes="48px" />
+                </span>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <input
+                    id="manager-image-url"
+                    type="url"
+                    placeholder="https://example.com/product.jpg"
+                    value={form.image.startsWith('data:') ? '' : form.image}
+                    onChange={(e) => setForm({ ...form, image: e.target.value })}
+                    className="w-full rounded-xl border border-[#cfe2b8] bg-white px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageFile}
+                    aria-label="Upload product image"
+                    className="w-full text-[11px] text-[#0f1710]/70 file:mr-2 file:rounded-lg file:border file:border-[#cfe2b8] file:bg-[#eef5e3] file:px-3 file:py-1 file:text-xs file:font-bold"
+                  />
+                </div>
+              </div>
+            </div>
+
             <div className="flex gap-2">
               <button type="submit" className="btn-primary-green flex-1 rounded-xl border border-[#cfe2b8] py-2.5 text-xs">
                 {editId ? 'Update' : 'Submit for Approval'}

@@ -16,7 +16,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { OrderRecord, PaymentMethod, STRIPE_ENABLED, createStripeCheckoutSession, placeOrder } from '@/lib/api';
-import { CartItem, cartTotal } from '@/lib/cart';
+import { CartItem, cartTotal, clearCart } from '@/lib/cart';
 import ProductImage from '@/components/shared/ProductImage';
 
 interface CheckoutPanelProps {
@@ -116,6 +116,9 @@ export default function CheckoutPanel({ items, showItems = true, onOrderPlaced, 
         isDummy: paymentMethod === 'virtual_card',
       });
 
+      // COD and virtual-card orders are final here: clear the active user's
+      // cart immediately so the badge and every cart view drop to zero.
+      clearCart();
       setCardOpen(false);
       setCard(EMPTY_CARD);
       setAddress('');

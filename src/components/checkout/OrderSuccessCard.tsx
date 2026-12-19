@@ -1,8 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
-import { CheckCircle2, ArrowRight, ShoppingBasket } from 'lucide-react';
+import { CheckCircle2, ArrowRight } from 'lucide-react';
 import { OrderRecord } from '@/lib/api';
 
 interface OrderSuccessCardProps {
@@ -57,7 +56,7 @@ export default function OrderSuccessCard({ order, onViewOrders }: OrderSuccessCa
         </div>
       </div>
 
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+      <div className="mt-6 flex justify-center">
         <button
           type="button"
           onClick={onViewOrders}
@@ -66,13 +65,6 @@ export default function OrderSuccessCard({ order, onViewOrders }: OrderSuccessCa
           View My Orders
           <ArrowRight className="h-4 w-4 text-white" />
         </button>
-        <Link
-          href="/shop"
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] bg-white px-5 py-3 text-sm font-bold text-[#0f1710] transition hover:bg-[#eef5e3]"
-        >
-          <ShoppingBasket className="h-4 w-4" />
-          Continue Shopping
-        </Link>
       </div>
     </div>
   );

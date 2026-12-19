@@ -13,7 +13,6 @@ import {
   Save,
   ShieldCheck,
   Store,
-  User,
   X,
 } from 'lucide-react';
 import ProtectedRoute from '@/components/shared/ProtectedRoute';
@@ -262,20 +261,13 @@ function ProfileContent() {
             </p>
           )}
 
-          <div className="grid grid-cols-1 gap-3 border-t border-[#eef5e3] p-6 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 border-t border-[#eef5e3] p-6 sm:grid-cols-2">
             <Link
               href={dashboardPath}
               className="btn-primary-green inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm"
             >
               <LayoutDashboard className="h-4 w-4 text-white" />
               My Dashboard
-            </Link>
-            <Link
-              href="/shop"
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] bg-white px-4 py-3 text-sm font-bold text-[#0f1710] transition hover:bg-[#eef5e3]"
-            >
-              <User className="h-4 w-4" />
-              Continue Shopping
             </Link>
             <button
               type="button"

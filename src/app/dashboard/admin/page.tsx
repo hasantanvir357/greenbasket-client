@@ -9,8 +9,9 @@ import {
   OrderRecord,
   UserCounts,
   apiRequest,
+  banUser,
   deleteOrder,
-  deleteProduct,
+  deleteUser,
   fetchAllOrders,
   fetchAnnualReport,
   fetchUsers,
@@ -30,6 +31,11 @@ interface AdmProduct {
   unit?: string;
   image?: string;
   approvalStatus?: 'pending' | 'approved' | 'rejected';
+}
+
+/** API products expose either a Mongo `_id` or a seed/user-facing `id`. */
+function productId(product: AdmProduct): string {
+  return product._id || product.id || '';
 }
 
 const ORDER_STATUSES = ['pending', 'confirmed', 'delivered', 'cancelled'] as const;
@@ -116,18 +122,15 @@ function AdminContent() {
     }
   };
 
-  const setApproval = (id: string, approvalStatus: 'approved' | 'rejected') =>
+  const setApproval = (product: AdmProduct, approvalStatus: 'approved' | 'rejected') => {
+    const id = productId(product);
+    if (!id) return;
     run(async () => {
       await setProductApproval(id, approvalStatus);
-      setProducts((prev) => prev.map((p) => (p._id === id ? { ...p, approvalStatus } : p)));
-    }, `Product marked ${approvalStatus}.`);
-
-  const removeProduct = (id: string, name: string) => {
-    if (!window.confirm(`Delete "${name}" permanently?`)) return;
-    run(async () => {
-      await deleteProduct(id);
-      setProducts((prev) => prev.filter((p) => p._id !== id));
-    }, 'Product deleted.');
+      setProducts((prev) =>
+        prev.map((p) => (productId(p) === id ? { ...p, approvalStatus } : p)),
+      );
+    }, `Product ${approvalStatus}.`);
   };
 
   const changeRole = (userId: string, role: 'customer' | 'manager' | 'admin') =>
@@ -135,6 +138,26 @@ function AdminContent() {
       await updateUserRole(userId, role);
       setUsers((prev) => prev.map((u) => (u._id === userId ? { ...u, role } : u)));
     }, 'User role updated.');
+
+  const banAccount = (userId: string) =>
+    run(async () => {
+      await banUser(userId);
+      setUsers((prev) => prev.map((u) => (u._id === userId ? { ...u, isBanned: true } : u)));
+    }, 'User banned.');
+
+  const kickAccount = (userId: string, name: string) => {
+    if (!window.confirm(`Remove "${name}" from GreenBasket?`)) return;
+    run(async () => {
+      await deleteUser(userId);
+      const next = users.filter((u) => u._id !== userId);
+      setUsers(next);
+      setCounts({
+        customer: next.filter((u) => u.role === 'customer').length,
+        manager: next.filter((u) => u.role === 'manager' || u.role === 'store_manager').length,
+        total: next.length,
+      });
+    }, 'User kicked.');
+  };
 
   const changeOrderStatus = (orderId: string, status: (typeof ORDER_STATUSES)[number]) =>
     run(async () => {
@@ -150,7 +173,10 @@ function AdminContent() {
     }, 'Order deleted.');
   };
 
-  const pendingApprovals = products.filter((p) => (p.approvalStatus || 'pending') === 'pending').length;
+  // Seeded catalog items are pre-approved; only manager submissions need review.
+  const pendingProducts = products.filter(
+    (p) => (p.approvalStatus || 'pending') === 'pending' && !String(p.id || '').startsWith('gb-'),
+  );
   const pieSlices =
     report && report.categories.length > 0
       ? report.categories.map((c) => ({ label: c.category || 'Other', value: Math.round(c.revenue) }))
@@ -185,7 +211,7 @@ function AdminContent() {
           <StatCard label="Store Managers" value={loading ? '—' : counts.manager} hint="Own store listings" />
           <StatCard label="Total Users" value={loading ? '—' : counts.total} hint="All accounts" />
           <StatCard label="Orders" value={loading ? '—' : orders.length} hint="All time" />
-          <StatCard label="Pending Approvals" value={loading ? '—' : pendingApprovals} hint="Awaiting review" />
+          <StatCard label="Pending Approvals" value={loading ? '—' : pendingProducts.length} hint="Awaiting review" />
           <StatCard
             label="Annual Revenue"
             value={report ? `৳${report.summary.totalRevenue.toLocaleString()}` : '—'}
@@ -196,17 +222,17 @@ function AdminContent() {
         {/* Product approvals + Users */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="space-y-2.5 lg:col-span-7">
-            <h2 className="text-base font-extrabold">Product Approvals ({products.length})</h2>
+            <h2 className="text-base font-extrabold">Manager Submissions ({pendingProducts.length})</h2>
             {loading ? (
               <div className="h-40 animate-pulse rounded-2xl border border-[#cfe2b8] bg-[#eef5e3]" />
-            ) : products.length === 0 ? (
+            ) : pendingProducts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#cfe2b8] bg-soft-olive-gradient p-6 text-center text-sm">
-                No products submitted yet.
+                No manager submissions awaiting review.
               </div>
             ) : (
-              products.map((p) => (
+              pendingProducts.map((p) => (
                 <div
-                  key={p._id}
+                  key={productId(p)}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#cfe2b8] bg-white p-3.5"
                 >
                   <div className="min-w-0">
@@ -214,40 +240,23 @@ function AdminContent() {
                     <p className="text-xs text-[#0f1710]/70">
                       {p.storeName} • ৳{p.price}
                       {p.unit ? `/${p.unit}` : ''} •{' '}
-                      <span
-                        className={`font-bold ${
-                          p.approvalStatus === 'approved'
-                            ? 'text-[#235731]'
-                            : p.approvalStatus === 'rejected'
-                              ? 'text-red-600'
-                              : 'text-[#8a6d1a]'
-                        }`}
-                      >
-                        {p.approvalStatus || 'pending'}
-                      </span>
+                      <span className="font-bold text-[#8a6d1a]">{p.approvalStatus || 'pending'}</span>
                     </p>
                   </div>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => setApproval(p._id, 'approved')}
+                      onClick={() => setApproval(p, 'approved')}
                       className="btn-primary-green rounded-lg border border-[#cfe2b8] px-3 py-1 text-xs"
                     >
                       Approve
                     </button>
                     <button
                       type="button"
-                      onClick={() => setApproval(p._id, 'rejected')}
+                      onClick={() => setApproval(p, 'rejected')}
                       className="rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700"
                     >
                       Reject
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeProduct(p._id, p.name)}
-                      className="rounded-lg border border-[#cfe2b8] bg-white px-3 py-1 text-xs font-bold text-[#0f1710] hover:bg-[#eef5e3]"
-                    >
-                      Delete
                     </button>
                   </div>
                 </div>
@@ -271,19 +280,43 @@ function AdminContent() {
                   className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#cfe2b8] bg-white p-3.5"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold">{u.name}</p>
+                    <p className="truncate text-sm font-bold">
+                      {u.name}
+                      {u.isBanned && (
+                        <span className="ml-2 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-black uppercase text-red-700">
+                          Banned
+                        </span>
+                      )}
+                    </p>
                     <p className="truncate text-xs text-[#0f1710]/70">{u.email}</p>
                   </div>
-                  <select
-                    value={u.role === 'store_manager' ? 'manager' : u.role}
-                    onChange={(e) => changeRole(u._id, e.target.value as 'customer' | 'manager' | 'admin')}
-                    aria-label={`Role for ${u.name}`}
-                    className="rounded-xl border border-[#cfe2b8] bg-white px-2.5 py-1 text-xs font-bold"
-                  >
-                    <option value="customer">Customer</option>
-                    <option value="manager">Store Manager</option>
-                    <option value="admin">Admin</option>
-                  </select>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={u.role === 'store_manager' ? 'manager' : u.role}
+                      onChange={(e) => changeRole(u._id, e.target.value as 'customer' | 'manager' | 'admin')}
+                      aria-label={`Role for ${u.name}`}
+                      className="rounded-xl border border-[#cfe2b8] bg-white px-2.5 py-1 text-xs font-bold"
+                    >
+                      <option value="customer">Customer</option>
+                      <option value="manager">Store Manager</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => banAccount(u._id)}
+                      disabled={u.isBanned}
+                      className="rounded-lg border border-[#f0e0a8] bg-[#fff7e0] px-2.5 py-1 text-xs font-bold text-[#8a6d1a] disabled:opacity-50"
+                    >
+                      {u.isBanned ? 'Banned' : 'Ban'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => kickAccount(u._id, u.name)}
+                      className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-100"
+                    >
+                      Kick
+                    </button>
+                  </div>
                 </div>
               ))
             )}

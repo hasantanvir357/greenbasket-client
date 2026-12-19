@@ -11,6 +11,11 @@ import BrandWordmark from '@/components/shared/BrandWordmark';
 
 const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z]).{6,}$/;
 
+interface LoginResponse {
+  token: string;
+  user: AuthUser;
+}
+
 function RegisterForm() {
   const router = useRouter();
 
@@ -46,9 +51,18 @@ function RegisterForm() {
         }),
       });
 
-      // Some servers sign the new account in straight away; adopt that session
-      // so the home page renders as a signed-in user.
-      if (data?.token && data?.user) setAuthSession(data.token, data.user);
+      // Most servers return only the new user, so exchange the credentials for
+      // a real token immediately. Without this the Navbar keeps showing
+      // Login/Register and the new account's cart scope never activates.
+      if (data?.token && data?.user) {
+        setAuthSession(data.token, data.user);
+      } else if (data?.user) {
+        const session = await apiRequest<LoginResponse>('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+        setAuthSession(session.token, session.user);
+      }
 
       // Post-registration: everyone lands on Home — same as login.
       router.replace('/');

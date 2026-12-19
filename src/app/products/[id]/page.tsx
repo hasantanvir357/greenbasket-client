@@ -219,12 +219,12 @@ function ProductDetails() {
                   {added ? (
                     <>
                       <Check className="h-4 w-4 text-white" />
-                      <span>Added ✓ to Cart</span>
+                      <span>Added to Cart</span>
                     </>
                   ) : (
                     <>
                       <ShoppingCart className="h-4 w-4 text-white" />
-                      <span>Add to Cart — ৳{effectivePrice * quantity}</span>
+                      <span>Add to Cart</span>
                     </>
                   )}
                 </motion.button>
@@ -238,7 +238,7 @@ function ProductDetails() {
                   className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#14532d] bg-[#14532d] py-3.5 text-sm font-bold text-white transition hover:bg-[#0f3d24] disabled:opacity-50"
                 >
                   <Zap className="h-4 w-4 text-white" />
-                  <span>Buy Now — ৳{effectivePrice * quantity}</span>
+                  <span>Buy Now</span>
                 </motion.button>
               </div>
 
