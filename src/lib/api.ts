@@ -8,6 +8,8 @@
  *  - route helpers stay tiny and typed.
  */
 
+import { syncCartToAuthUser } from './cart';
+
 /** Trim whitespace + trailing slashes, fall back to the local dev server. */
 function normalizeBaseUrl(raw?: string | null): string {
   const value = (raw ?? '').trim().replace(/\/+$/, '');
@@ -38,6 +40,9 @@ export function setAuthSession(token: string, user: AuthUser) {
   if (typeof window === 'undefined') return;
   localStorage.setItem('gb_token', token);
   localStorage.setItem('gb_user', JSON.stringify(user));
+  // Re-scope the local cart to this account before anything can read it, so
+  // the previous visitor's items never show up under the new identity.
+  syncCartToAuthUser();
   window.dispatchEvent(new Event('gb-auth-change'));
 }
 
@@ -45,7 +50,24 @@ export function clearAuthSession() {
   if (typeof window === 'undefined') return;
   localStorage.removeItem('gb_token');
   localStorage.removeItem('gb_user');
+  // Drop the signed-out cart scope too (logout must not leave items behind).
+  syncCartToAuthUser();
   window.dispatchEvent(new Event('gb-auth-change'));
+}
+
+/**
+ * Merges fields into the stored user (e.g. after `PATCH /api/users/me`) and
+ * notifies listeners so the Navbar dropdown / profile page update instantly —
+ * no reload required.
+ */
+export function updateStoredUser(patch: Partial<AuthUser>): AuthUser | null {
+  if (typeof window === 'undefined') return null;
+  const current = getStoredUser();
+  if (!current) return null;
+  const next: AuthUser = { ...current, ...patch };
+  localStorage.setItem('gb_user', JSON.stringify(next));
+  window.dispatchEvent(new Event('gb-auth-change'));
+  return next;
 }
 
 export function getStoredUser(): AuthUser | null {
@@ -360,6 +382,77 @@ export async function updateUserRole(
 /** DELETE /api/users/:id — admin removes a user (never themselves). */
 export async function deleteUser(userId: string): Promise<void> {
   await apiDelete(`/api/users/${userId}`);
+}
+
+/** PATCH /api/users/me — any signed-in user updates their own name / photo. */
+export async function updateMyProfile(patch: { name?: string; photoURL?: string }): Promise<Partial<AppUser>> {
+  const data = await apiRequest<Record<string, unknown>>('/api/users/me', {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+
+  const nested = data.user && typeof data.user === 'object' ? (data.user as Partial<AppUser>) : null;
+  const flat =
+    typeof data._id === 'string' || typeof data.email === 'string' ? (data as Partial<AppUser>) : null;
+
+  // Some servers answer `{ success, user }`, others echo the user directly;
+  // when neither shape is present the caller falls back to the submitted patch.
+  return nested ?? flat ?? patch;
+}
+
+/* ------------------------------------------------------------------ */
+/* Stripe (test mode) checkout                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * True when the app was built with a Stripe publishable key — the checkout
+ * then offers the `stripe` payment method alongside COD / Virtual Card.
+ */
+export const STRIPE_ENABLED = Boolean(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim());
+
+export interface StripeSessionPayload {
+  items: Array<{ productId: string; name: string; price: number; quantity: number }>;
+  totalAmount: number;
+  deliveryAddress: string;
+}
+
+/** POST /api/payments/create-checkout-session — returns Stripe's hosted Checkout URL. */
+export async function createStripeCheckoutSession(payload: StripeSessionPayload): Promise<string> {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const data = await apiPost<Record<string, unknown>>('/api/payments/create-checkout-session', {
+    ...payload,
+    paymentMethod: 'stripe',
+    // Stripe expands `{CHECKOUT_SESSION_ID}` on redirect, so the shopper comes
+    // back as `/checkout?payment=success&session_id=cs_...` and we can verify.
+    successUrl: `${origin}/checkout?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: `${origin}/checkout?payment=cancelled`,
+  });
+
+  const sessionUrl =
+    (typeof data.url === 'string' && data.url) ||
+    (typeof data.checkoutUrl === 'string' && data.checkoutUrl) ||
+    (typeof data.sessionUrl === 'string' && data.sessionUrl) ||
+    (data.session && typeof data.session === 'object' && typeof (data.session as { url?: unknown }).url === 'string'
+      ? (data.session as { url: string }).url
+      : '');
+
+  if (!sessionUrl) {
+    throw new Error('Stripe did not return a checkout URL. Please try again.');
+  }
+  return sessionUrl;
+}
+
+/** POST /api/payments/verify-session — confirms the session Stripe sent the shopper back with. */
+export async function verifyStripeSession(sessionId: string, orderId?: string): Promise<OrderRecord | null> {
+  const data = await apiPost<Record<string, unknown>>('/api/payments/verify-session', {
+    sessionId,
+    session_id: sessionId,
+    ...(orderId ? { orderId } : {}),
+  });
+
+  const nested = data.order && typeof data.order === 'object' ? (data.order as OrderRecord) : null;
+  const flat = typeof data._id === 'string' ? (data as unknown as OrderRecord) : null;
+  return nested ?? flat;
 }
 
 /* ------------------------------------------------------------------ */

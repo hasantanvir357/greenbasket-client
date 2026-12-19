@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ShoppingCart, User, LogOut, LayoutDashboard, ChevronDown, Menu, X } from 'lucide-react';
 import { AuthUser, clearAuthSession, getStoredUser } from '@/lib/api';
-import { readCart } from '@/lib/cart';
+import { readCart, syncCartToAuthUser } from '@/lib/cart';
 import BrandWordmark from './BrandWordmark';
 
 function countCartItems(): number {
@@ -23,6 +23,9 @@ export default function Navbar() {
 
   useEffect(() => {
     const sync = () => {
+      // Re-scope the local cart to whoever is signed in *before* counting, so
+      // the badge never shows another account's items.
+      syncCartToAuthUser();
       setUser(getStoredUser());
       setCartCount(countCartItems());
     };
@@ -79,6 +82,40 @@ export default function Navbar() {
 
   const dashboardPath = user ? getDashboardPath(user.role) : '/dashboard/customer';
 
+  // The basket is a shopping surface: guests browsing the shop and signed-in
+  // customers may see it. Store managers and admins strictly may not.
+  const canShowCart = !user || user.role === 'customer';
+  const cartHref = user ? '/dashboard/customer?tab=cart' : CART_REDIRECT;
+
+  const cartButton = (
+    <Link
+      href={cartHref}
+      aria-label={`Shopping Cart, ${cartCount} items`}
+      className="btn-lift relative flex h-10 w-10 items-center justify-center rounded-full border border-white/70 bg-white/20 text-white hover:bg-white/30"
+    >
+      <ShoppingCart className="h-5 w-5 text-white" />
+      <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-black text-[#0f1710]">
+        {cartCount}
+      </span>
+    </Link>
+  );
+
+  const accountButton = (compact = false) => (
+    <button
+      type="button"
+      onClick={() => setMenuOpen((prev) => !prev)}
+      aria-label="Account menu"
+      aria-haspopup="menu"
+      aria-expanded={menuOpen}
+      className={`btn-lift flex ${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full border border-white/70 bg-white/20 text-white hover:bg-white/30`}
+    >
+      <span className="flex items-center">
+        <User className={compact ? 'h-4 w-4 text-white' : 'h-5 w-5 text-white'} />
+        <ChevronDown className={`h-3.5 w-3.5 text-white transition ${menuOpen ? 'rotate-180' : ''}`} />
+      </span>
+    </button>
+  );
+
   const accountMenu = (
     <div
       className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-xl border border-[#cfe2b8] bg-white p-1.5 shadow-xl"
@@ -120,7 +157,7 @@ export default function Navbar() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <BrandWordmark tone="dark" size="md" priority />
 
-        {/* Top-level nav: Home, Shop, Cart */}
+        {/* Top-level nav: Home, Shop, Cart (customers/guests only) */}
         <nav className="hidden items-center gap-6 md:flex">
           <Link
             href="/"
@@ -135,97 +172,38 @@ export default function Navbar() {
             Shop
           </Link>
 
+          {canShowCart && cartButton}
+
           {user ? (
-            <>
-              {/* Cart / account control -> account menu (My Profile, My Dashboard, Logout) */}
-              <div className="relative" data-account-menu>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMenuOpen((prev) => !prev)}
-                    aria-label={`Shopping Cart, ${cartCount} items`}
-                    aria-haspopup="menu"
-                    aria-expanded={menuOpen}
-                    className="btn-lift relative flex h-10 w-10 items-center justify-center rounded-full border border-white/70 bg-white/20 text-white hover:bg-white/30"
-                  >
-                    <ShoppingCart className="h-5 w-5 text-white" />
-                    <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-black text-[#0f1710]">
-                      {cartCount}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setMenuOpen((prev) => !prev)}
-                    aria-label="Account menu"
-                    aria-haspopup="menu"
-                    aria-expanded={menuOpen}
-                    className="btn-lift flex h-10 w-10 items-center justify-center rounded-full border border-white/70 bg-white/20 text-white hover:bg-white/30"
-                  >
-                    <span className="flex items-center">
-                      <User className="h-5 w-5 text-white" />
-                      <ChevronDown className={`h-3.5 w-3.5 text-white transition ${menuOpen ? 'rotate-180' : ''}`} />
-                    </span>
-                  </button>
-                </div>
-
-                {menuOpen && accountMenu}
-              </div>
-            </>
-          ) : (
-            <>
-              <Link
-                href={CART_REDIRECT}
-                aria-label="Shopping Cart"
-                className="btn-lift relative flex h-10 w-10 items-center justify-center rounded-full border border-white/70 bg-white/20 text-white hover:bg-white/30"
-              >
-                <ShoppingCart className="h-5 w-5 text-white" />
-                <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-black text-[#0f1710]">
-                  {cartCount}
-                </span>
-              </Link>
-
-              <div className="flex items-center gap-3">
-                <Link
-                  href="/login"
-                  className="btn-lift rounded-lg border border-white/70 bg-white/20 px-4 py-2 text-sm font-bold text-white hover:bg-white/30"
-                >
-                  Login
-                </Link>
-                <Link
-                  href="/register"
-                  className="btn-lift rounded-lg border border-[#1b4332]/20 bg-[#14532d] px-4 py-2 text-sm font-bold text-white hover:bg-[#0f3d24]"
-                >
-                  Register
-                </Link>
-              </div>
-            </>
-          )}
-        </nav>
-
-        {/* Mobile: cart + menu toggle */}
-        <div className="flex items-center gap-3 md:hidden">
-          {user ? (
+            /* Account dropdown: My Profile, My Dashboard, Logout */
             <div className="relative" data-account-menu>
-              <button
-                type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                aria-label={`Shopping Cart, ${cartCount} items`}
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                className="btn-lift relative flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/20 text-white"
-              >
-                <ShoppingCart className="h-4 w-4 text-white" />
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] font-black text-[#0f1710]">
-                  {cartCount}
-                </span>
-              </button>
+              {accountButton()}
               {menuOpen && accountMenu}
             </div>
           ) : (
+            <div className="flex items-center gap-3">
+              <Link
+                href="/login"
+                className="btn-lift rounded-lg border border-white/70 bg-white/20 px-4 py-2 text-sm font-bold text-white hover:bg-white/30"
+              >
+                Login
+              </Link>
+              <Link
+                href="/register"
+                className="btn-lift rounded-lg border border-[#1b4332]/20 bg-[#14532d] px-4 py-2 text-sm font-bold text-white hover:bg-[#0f3d24]"
+              >
+                Register
+              </Link>
+            </div>
+          )}
+        </nav>
+
+        {/* Mobile: cart (customers/guests) + account + menu toggle */}
+        <div className="flex items-center gap-3 md:hidden">
+          {canShowCart && (
             <Link
-              href={CART_REDIRECT}
-              aria-label="Shopping Cart"
+              href={cartHref}
+              aria-label={`Shopping Cart, ${cartCount} items`}
               className="btn-lift relative flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/20 text-white"
             >
               <ShoppingCart className="h-4 w-4 text-white" />
@@ -233,6 +211,13 @@ export default function Navbar() {
                 {cartCount}
               </span>
             </Link>
+          )}
+
+          {user && (
+            <div className="relative" data-account-menu>
+              {accountButton(true)}
+              {menuOpen && accountMenu}
+            </div>
           )}
 
           <button

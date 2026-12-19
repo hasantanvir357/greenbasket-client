@@ -10,11 +10,12 @@ import {
   ShoppingCart,
   ShieldCheck,
   Sparkles,
+  Wallet,
   X,
   CheckCircle2,
   Loader2,
 } from 'lucide-react';
-import { OrderRecord, PaymentMethod, placeOrder } from '@/lib/api';
+import { OrderRecord, PaymentMethod, STRIPE_ENABLED, createStripeCheckoutSession, placeOrder } from '@/lib/api';
 import { CartItem, cartTotal } from '@/lib/cart';
 import ProductImage from '@/components/shared/ProductImage';
 
@@ -30,9 +31,13 @@ type CardForm = { number: string; holder: string; expiry: string; cvv: string };
 
 const EMPTY_CARD: CardForm = { number: '', holder: '', expiry: '', cvv: '' };
 
-/** Exactly two payment choices: Cash on Delivery and the simulated Virtual Card. */
+/**
+ * Cash on Delivery and the simulated Virtual Card are always available; the
+ * real `stripe` option only appears when the app was built with a Stripe
+ * publishable key (`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`).
+ */
 const PAYMENT_OPTIONS: Array<{
-  id: 'cod' | 'virtual_card';
+  id: PaymentMethod;
   title: string;
   description: string;
   icon: typeof Banknote;
@@ -49,6 +54,16 @@ const PAYMENT_OPTIONS: Array<{
     description: 'Simulated card payment — drop-in ready for real Stripe.',
     icon: CreditCard,
   },
+  ...(STRIPE_ENABLED
+    ? [
+        {
+          id: 'stripe' as PaymentMethod,
+          title: 'Stripe',
+          description: 'Pay securely with your card through Stripe Checkout.',
+          icon: Wallet,
+        },
+      ]
+    : []),
 ];
 
 function formatCardNumber(value: string): string {
@@ -64,7 +79,7 @@ function formatExpiry(value: string): string {
 
 export default function CheckoutPanel({ items, showItems = true, onOrderPlaced, className = '' }: CheckoutPanelProps) {
   const [address, setAddress] = useState('');
-  const [method, setMethod] = useState<'cod' | 'virtual_card'>('cod');
+  const [method, setMethod] = useState<PaymentMethod>('cod');
   const [cardOpen, setCardOpen] = useState(false);
   const [card, setCard] = useState<CardForm>(EMPTY_CARD);
   const [cardError, setCardError] = useState('');
@@ -118,6 +133,32 @@ export default function CheckoutPanel({ items, showItems = true, onOrderPlaced, 
     }
   };
 
+  /**
+   * Real Stripe: ask the API for a Checkout Session, then hand the browser
+   * over to Stripe's hosted page. The cart stays intact until the shopper
+   * returns to `/checkout?payment=success...` and the session is verified.
+   */
+  const startStripeCheckout = async () => {
+    setPlacing(true);
+    setError('');
+    try {
+      const checkoutUrl = await createStripeCheckoutSession({
+        items: items.map((item) => ({
+          productId: item.productId,
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity,
+        })),
+        totalAmount: total,
+        deliveryAddress: address.trim(),
+      });
+      window.location.assign(checkoutUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start Stripe checkout.');
+      setPlacing(false);
+    }
+  };
+
   const handlePrimaryAction = () => {
     if (items.length === 0 || placing || processing) return;
     setError('');
@@ -127,6 +168,10 @@ export default function CheckoutPanel({ items, showItems = true, onOrderPlaced, 
     }
     if (method === 'cod') {
       void submitOrder('cod');
+      return;
+    }
+    if (method === 'stripe') {
+      void startStripeCheckout();
       return;
     }
     setCardError('');
@@ -233,7 +278,7 @@ export default function CheckoutPanel({ items, showItems = true, onOrderPlaced, 
           />
         </div>
 
-        {/* Payment methods — exactly two choices */}
+        {/* Payment methods — COD + Virtual Card always, Stripe when configured */}
         <fieldset className="mt-5">
           <legend className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase text-[#0f1710]">
             <ShieldCheck className="h-3.5 w-3.5" />
@@ -278,6 +323,13 @@ export default function CheckoutPanel({ items, showItems = true, onOrderPlaced, 
               );
             })}
           </div>
+
+          {!STRIPE_ENABLED && (
+            <p className="mt-3 flex items-start gap-1.5 rounded-xl border border-[#cfe2b8] bg-white px-3 py-2.5 text-[11px] font-semibold leading-snug text-[#0f1710]/70">
+              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              Stripe payments are unavailable: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is not set for this build.
+            </p>
+          )}
         </fieldset>
 
         {error && (
@@ -297,10 +349,19 @@ export default function CheckoutPanel({ items, showItems = true, onOrderPlaced, 
           {placing || processing ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin text-white" />
-              {processing ? 'Authorizing card...' : 'Placing Order...'}
+              {processing
+                ? 'Authorizing card...'
+                : method === 'stripe'
+                  ? 'Redirecting to Stripe...'
+                  : 'Placing Order...'}
             </>
           ) : method === 'cod' ? (
             <>Place Order — ৳{total} (Cash on Delivery)</>
+          ) : method === 'stripe' ? (
+            <>
+              <Wallet className="h-4 w-4 text-white" />
+              Pay ৳{total} with Stripe
+            </>
           ) : (
             <>
               <CreditCard className="h-4 w-4 text-white" />
@@ -311,7 +372,9 @@ export default function CheckoutPanel({ items, showItems = true, onOrderPlaced, 
 
         <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[11px] text-[#0f1710]/65">
           <Lock className="h-3 w-3" />
-          Dummy Stripe-ready checkout — no real card is charged.
+          {STRIPE_ENABLED
+            ? 'Stripe Checkout redirects to Stripe — no card details are stored by GreenBasket.'
+            : 'Dummy Stripe-ready checkout — no real card is charged.'}
         </p>
       </div>
 

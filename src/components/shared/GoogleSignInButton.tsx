@@ -39,12 +39,6 @@ function decodeGoogleCredential(credential: string): GoogleJwtPayload | null {
   }
 }
 
-function dashboardByRole(role: string) {
-  if (role === 'admin') return '/dashboard/admin';
-  if (role === 'store_manager' || role === 'manager') return '/dashboard/manager';
-  return '/dashboard/customer';
-}
-
 export default function GoogleSignInButton({
   mode = 'login',
   role = 'customer',
@@ -107,7 +101,8 @@ export default function GoogleSignInButton({
         }
 
         setAuthSession(data.token, data.user);
-        router.push(redirectTo || dashboardByRole(data.user.role));
+        // Google sign-in (login *and* register) always lands on Home.
+        router.replace('/');
       } catch (err) {
         onError?.(err instanceof Error ? err.message : 'Google sign-in failed.');
       } finally {

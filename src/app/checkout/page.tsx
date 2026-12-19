@@ -1,19 +1,24 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ShieldCheck, ShoppingCart } from 'lucide-react';
+import { ArrowLeft, Loader2, ShieldCheck, ShoppingCart } from 'lucide-react';
 import ProtectedRoute from '@/components/shared/ProtectedRoute';
 import CheckoutPanel from '@/components/checkout/CheckoutPanel';
 import OrderSuccessCard from '@/components/checkout/OrderSuccessCard';
-import { OrderRecord } from '@/lib/api';
-import { CartItem, readCart } from '@/lib/cart';
+import { OrderRecord, STRIPE_ENABLED, verifyStripeSession } from '@/lib/api';
+import { CartItem, clearCart, readCart } from '@/lib/cart';
 
 function CheckoutContent() {
   const router = useRouter();
   const [items, setItems] = useState<CartItem[]>([]);
   const [placedOrder, setPlacedOrder] = useState<OrderRecord | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [stripeNote, setStripeNote] = useState('');
+  // The Stripe return must be handled exactly once, even if the effect re-runs
+  // while the verification request is still in flight.
+  const stripeReturnHandled = useRef(false);
 
   useEffect(() => {
     const sync = () => setItems(readCart());
@@ -25,6 +30,66 @@ function CheckoutContent() {
       window.removeEventListener('storage', sync);
     };
   }, []);
+
+  /**
+   * Stripe return leg: `/checkout?payment=success&session_id=...&orderId=...`
+   * (or `?payment=cancelled`). Verify exactly once, strip the query so a
+   * refresh cannot re-run it, then show the confirmation.
+   */
+  useEffect(() => {
+    if (stripeReturnHandled.current) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const payment = params.get('payment');
+    if (payment !== 'success' && payment !== 'cancelled') return;
+
+    stripeReturnHandled.current = true;
+    const sessionId = (params.get('session_id') || '').split('?')[0];
+    const orderId = params.get('orderId') || '';
+    router.replace('/checkout');
+
+    let active = true;
+
+    // Same guarded pattern as the other pages: no state is written until the
+    // effect body has yielded, so the route transition can settle first.
+    const settle = async () => {
+      await Promise.resolve();
+      if (!active) return;
+
+      if (payment === 'cancelled') {
+        setStripeNote('Stripe payment was cancelled — your basket is untouched.');
+        return;
+      }
+      if (!sessionId) {
+        setStripeNote('Stripe did not return a session id, so the payment could not be verified.');
+        return;
+      }
+
+      setVerifying(true);
+      try {
+        const order = await verifyStripeSession(sessionId, orderId || undefined);
+        if (!active) return;
+        if (order) {
+          setPlacedOrder(order);
+          clearCart();
+        } else {
+          setStripeNote(
+            'Payment received, but the order could not be verified. Check My Orders before paying again.',
+          );
+        }
+      } catch (err) {
+        if (active) setStripeNote(err instanceof Error ? err.message : 'Could not verify the Stripe payment.');
+      } finally {
+        if (active) setVerifying(false);
+      }
+    };
+
+    void settle();
+
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const handleOrderPlaced = (order: OrderRecord) => {
     setPlacedOrder(order);
@@ -48,17 +113,33 @@ function CheckoutContent() {
           </h1>
           <p className="mt-1.5 flex items-center gap-1.5 text-sm text-on-green">
             <ShieldCheck className="h-4 w-4 text-white" />
-            Choose Cash on Delivery or pay with a Virtual Card.
+            {STRIPE_ENABLED
+              ? 'Choose Cash on Delivery, Virtual Card or pay securely with Stripe.'
+              : 'Choose Cash on Delivery or pay with a Virtual Card.'}
           </p>
         </div>
       </div>
 
       <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 lg:px-8">
+        {stripeNote && !placedOrder && (
+          <div className="mb-6 rounded-xl border border-[#cfe2b8] bg-[#eef5e3] px-4 py-3 text-sm font-semibold text-[#0f1710]">
+            {stripeNote}
+          </div>
+        )}
+
         {placedOrder ? (
           <OrderSuccessCard
             order={placedOrder}
             onViewOrders={() => router.push('/dashboard/customer?tab=orders')}
           />
+        ) : verifying ? (
+          <div className="rounded-3xl border border-[#cfe2b8] bg-soft-olive-gradient p-10 text-center">
+            <Loader2 className="mx-auto mb-3 h-9 w-9 animate-spin text-[#235731]" />
+            <h2 className="text-lg font-bold text-[#0f1710]">Confirming your payment…</h2>
+            <p className="mt-1 text-sm text-[#0f1710]/75">
+              Verifying the Stripe checkout session — this only takes a moment.
+            </p>
+          </div>
         ) : items.length === 0 ? (
           <div className="rounded-3xl border border-[#cfe2b8] bg-soft-olive-gradient p-10 text-center">
             <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-[#0f1710]/55" />

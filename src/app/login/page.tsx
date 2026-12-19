@@ -16,16 +16,9 @@ interface LoginResponse {
   user: AuthUser;
 }
 
-function getDefaultDashboard(role: string) {
-  if (role === 'admin') return '/dashboard/admin';
-  if (role === 'store_manager' || role === 'manager') return '/dashboard/manager';
-  return '/dashboard/customer';
-}
-
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = searchParams.get('redirect');
   const justRegistered = searchParams.get('registered') === 'true';
 
   const [email, setEmail] = useState('');
@@ -45,7 +38,8 @@ function LoginForm() {
       });
 
       setAuthSession(data.token, data.user);
-      router.push(redirectTarget || getDefaultDashboard(data.user.role));
+      // Post-login: everyone lands on Home — no role-based dashboard hop.
+      router.replace('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid credentials');
     } finally {
@@ -62,7 +56,8 @@ function LoginForm() {
         body: JSON.stringify({ credential }),
       });
       setAuthSession(data.token, data.user);
-      router.push(redirectTarget || getDefaultDashboard(data.user.role));
+      // Google sign-in behaves exactly like the password form: Home.
+      router.replace('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google sign-in failed');
     } finally {

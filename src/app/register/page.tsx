@@ -2,7 +2,7 @@
 
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { UserPlus, Mail, Lock, User, Image as ImageIcon, Store, Sparkles, ArrowRight } from 'lucide-react';
 import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
@@ -11,16 +11,8 @@ import BrandWordmark from '@/components/shared/BrandWordmark';
 
 const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z]).{6,}$/;
 
-function getDefaultDashboard(role: string) {
-  if (role === 'admin') return '/dashboard/admin';
-  if (role === 'store_manager' || role === 'manager') return '/dashboard/manager';
-  return '/dashboard/customer';
-}
-
 function RegisterForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const redirectTarget = searchParams.get('redirect');
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -42,7 +34,7 @@ function RegisterForm() {
 
     setLoading(true);
     try {
-      await apiRequest('/api/auth/register', {
+      const data = await apiRequest<{ token?: string; user?: AuthUser }>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           name,
@@ -54,11 +46,12 @@ function RegisterForm() {
         }),
       });
 
-      router.push(
-        redirectTarget
-          ? `/login?registered=true&redirect=${encodeURIComponent(redirectTarget)}`
-          : '/login?registered=true',
-      );
+      // Some servers sign the new account in straight away; adopt that session
+      // so the home page renders as a signed-in user.
+      if (data?.token && data?.user) setAuthSession(data.token, data.user);
+
+      // Post-registration: everyone lands on Home — same as login.
+      router.replace('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
@@ -75,7 +68,8 @@ function RegisterForm() {
         body: JSON.stringify({ credential, role }),
       });
       setAuthSession(data.token, data.user);
-      router.push(redirectTarget || getDefaultDashboard(data.user.role));
+      // Google registration behaves exactly like the password form: Home.
+      router.replace('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google sign-in failed');
     } finally {
