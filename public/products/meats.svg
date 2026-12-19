@@ -1,0 +1,15 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Fresh meat">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fdeceb"/><stop offset="100%" stop-color="#f3c7c2"/></linearGradient></defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <circle cx="400" cy="270" r="170" fill="#f7d9d6" opacity="0.95"/>
+  <g transform="translate(400 285)">
+    <path d="M-150 10 C-165 -60 -110 -120 -20 -125 C40 -128 95 -115 135 -70 C175 -25 170 50 125 90 C75 135 -10 145 -80 120 C-125 102 -145 60 -150 10 Z" fill="#c95f5a"/>
+    <path d="M-125 10 C-138 -45 -92 -92 -20 -98 C32 -101 78 -88 110 -52 C140 -18 136 42 100 74 C60 110 -8 118 -66 96 C-102 82 -120 48 -125 10 Z" fill="#e07a74"/>
+    <ellipse cx="-25" cy="-10" rx="95" ry="58" fill="#ef9a93" opacity="0.75"/>
+    <path d="M90 -35 C135 -35 155 -10 150 25 C145 60 115 78 80 70" fill="#f2d7cf"/>
+    <circle cx="122" cy="18" r="18" fill="#f8ece8"/>
+    <circle cx="122" cy="18" r="8" fill="#e8d3cd"/>
+    <path d="M-70 -35 C-30 -55 25 -55 65 -35" fill="none" stroke="#f6c7c2" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  <text x="400" y="520" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#8f2f2a" text-anchor="middle">Fresh Meat</text>
+</svg>

@@ -1,0 +1,12 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Dairy">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e2b8"/></linearGradient></defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <circle cx="400" cy="280" r="170" fill="#fbf0d3" opacity="0.95"/>
+  <g transform="translate(400 300)">
+    <path d="M-120 70 L-90 -40 C-85 -70 -60 -90 -30 -95 L90 -110 C125 -115 150 -95 150 -60 L150 40 C150 75 125 100 90 105 L-40 120 C-85 125 -125 105 -120 70 Z" fill="#f4d77a" stroke="#d8b24a" stroke-width="8"/>
+    <path d="M-90 -35 L150 -65 L150 -10 L-95 25 Z" fill="#ffe89a" opacity="0.9"/>
+    <path d="M-35 -95 L-45 120" stroke="#e8c966" stroke-width="6"/>
+    <text x="25" y="35" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700" fill="#a06a12" text-anchor="middle">DAIRY</text>
+  </g>
+  <text x="400" y="520" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#8a5a12" text-anchor="middle">Dairy</text>
+</svg>

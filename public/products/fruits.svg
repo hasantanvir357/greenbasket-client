@@ -1,0 +1,15 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Fresh fruits">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff8e6"/><stop offset="100%" stop-color="#ffe0a3"/></linearGradient></defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <circle cx="400" cy="270" r="170" fill="#fff3c4" opacity="0.95"/>
+  <g transform="translate(400 285)">
+    <circle cx="0" cy="10" r="95" fill="#f9a825"/>
+    <circle cx="-18" cy="-10" r="82" fill="#fbc02d" opacity="0.55"/>
+    <path d="M0-85 C15-120 45-130 70-120 C55-100 30-90 10-95" fill="#7cb342"/>
+    <path d="M5-88 L18-140" stroke="#6d4c41" stroke-width="10" stroke-linecap="round"/>
+    <ellipse cx="-70" cy="55" rx="45" ry="55" fill="#ef6c00" opacity="0.18"/>
+  </g>
+  <g transform="translate(285 340)"><circle cx="0" cy="0" r="42" fill="#e53935"/><path d="M0-42 C10-58 28-62 42-56 C32-46 18-42 6-44" fill="#689f38"/><path d="M2-44 L8-70" stroke="#6d4c41" stroke-width="6" stroke-linecap="round"/></g>
+  <g transform="translate(520 345)"><ellipse cx="0" cy="0" rx="48" ry="38" fill="#8bc34a"/><path d="M0-38 C10-55 28-58 42-52 C32-42 18-38 6-40" fill="#558b2f"/></g>
+  <text x="400" y="520" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#8d5a00" text-anchor="middle">Fresh Fruits</text>
+</svg>
