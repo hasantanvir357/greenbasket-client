@@ -1,0 +1,19 @@
+Product photos
+==============
+
+public/data/products.json points every item at /products/<id>.jpg.
+Drop each real, photo-ready JPEG into this folder using that exact id, e.g.:
+
+  gb-veg-01.jpg
+  gb-fruit-01.jpg
+  gb-fish-01.jpg
+
+placeholder.jpg is a clean, neutral stand-in (no cartoon artwork). Until a real
+photo is generated or downloaded, copy it to any missing id file:
+
+  node -e "const fs=require('fs');const items=require('./public/data/products.json');const src='public/products/placeholder.jpg';for(const p of items){const dest='public/products/'+p.id+'.jpg';if(!fs.existsSync(dest))fs.copyFileSync(src,dest);}"
+
+To use your own source instead, replace the placeholder path above with a
+download/generate step that writes the same /products/<id>.jpg filenames.
+ProductImage renders the catalog URL directly; on error it still falls back to
+the matching category SVG in this folder.

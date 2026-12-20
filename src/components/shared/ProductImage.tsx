@@ -41,9 +41,11 @@ interface ProductImageProps {
 /**
  * `next/image` wrapper with a category-aware fallback.
  *
- * Product photos use clean white/light supermarket framing. If a photo is
- * missing or broken, swap to the matching category SVG placeholder instead of
- * leaving a blank tile.
+ * Product photos use clean white/light supermarket framing. Catalog images are
+ * expected at `/products/<id>.jpg`; generate/download them into `public/products`
+ * (see `public/products/PHOTOS.txt`, with `placeholder.jpg` as a neutral starter).
+ * If a photo is missing or broken, swap to the matching category SVG fallback
+ * instead of leaving a blank tile.
  */
 export default function ProductImage({
   src,
