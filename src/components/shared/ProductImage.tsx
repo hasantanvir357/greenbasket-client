@@ -41,11 +41,9 @@ interface ProductImageProps {
 /**
  * `next/image` wrapper with a category-aware fallback.
  *
- * Product photos use clean white/light supermarket framing. Catalog images are
- * expected at `/products/<id>.jpg`; generate/download them into `public/products`
- * (see `public/products/PHOTOS.txt`, with `placeholder.jpg` as a neutral starter).
- * If a photo is missing or broken, swap to the matching category SVG fallback
- * instead of leaving a blank tile.
+ * The catalog `image` URL renders directly in a clean white/light supermarket
+ * frame. If a photo is missing or broken, `onError` swaps only to the matching
+ * category SVG fallback instead of leaving a blank tile.
  */
 export default function ProductImage({
   src,
@@ -73,7 +71,7 @@ export default function ProductImage({
   };
 
   const caller = className.replace(/\bobject-(cover|contain|fill|none|scale-down)\b/g, '').trim();
-  const frame = `bg-[#fbfdf8] object-contain ${isFallback ? 'p-4' : 'p-2'}`;
+  const frame = `bg-[#fbfdf8] object-cover ${isFallback ? 'p-4' : 'p-2'}`;
   const classes = `${frame} ${caller}`.trim();
 
   if (fill) {
