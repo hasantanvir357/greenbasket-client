@@ -1,9 +1,29 @@
-'use client';
+﻿'use client';
 
 import React, { useState } from 'react';
 import Image from 'next/image';
 
-const FALLBACK_SRC = '/image-fallback.svg';
+const CATEGORY_FALLBACKS: Record<string, string> = {
+  vegetables: '/products/vegetables.svg',
+  fruits: '/products/fruits.svg',
+  fish: '/products/fish.svg',
+  meats: '/products/meats.svg',
+  eggs: '/products/eggs.svg',
+  milk: '/products/milk.svg',
+};
+
+const DEFAULT_FALLBACK = '/image-fallback.svg';
+
+function fallbackFor(src: string, category?: string | null): string {
+  const hay = `${category ?? ''} ${src}`.toLowerCase();
+  if (hay.includes('veg')) return CATEGORY_FALLBACKS.vegetables;
+  if (hay.includes('fruit')) return CATEGORY_FALLBACKS.fruits;
+  if (hay.includes('fish')) return CATEGORY_FALLBACKS.fish;
+  if (hay.includes('meat')) return CATEGORY_FALLBACKS.meats;
+  if (hay.includes('egg')) return CATEGORY_FALLBACKS.eggs;
+  if (hay.includes('milk') || hay.includes('dairy')) return CATEGORY_FALLBACKS.milk;
+  return DEFAULT_FALLBACK;
+}
 
 interface ProductImageProps {
   src?: string | null;
@@ -14,14 +34,15 @@ interface ProductImageProps {
   sizes?: string;
   priority?: boolean;
   className?: string;
+  category?: string | null;
 }
 
 /**
- * `next/image` wrapper with a dependable `onError` fallback.
+ * `next/image` wrapper with a category-aware fallback.
  *
- * Broken or missing product photos (e.g. an "Anarosh" listing whose CDN URL
- * 404s) swap to a local placeholder instead of leaving a blank tile, and an
- * empty/invalid `src` goes straight to the placeholder.
+ * Product photos use clean white/light supermarket framing. If a photo is
+ * missing or broken, swap to the matching category SVG placeholder instead of
+ * leaving a blank tile.
  */
 export default function ProductImage({
   src,
@@ -32,21 +53,24 @@ export default function ProductImage({
   sizes,
   priority = false,
   className = '',
+  category,
 }: ProductImageProps) {
   const trimmed = typeof src === 'string' ? src.trim() : '';
-  // Remember *which* source failed instead of using an effect + reset, so a new
-  // `src` automatically renders again.
+  // Remember *which* source failed so a new `src` renders again automatically.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = failedSrc !== null && failedSrc === trimmed;
 
-  const resolved = !trimmed || failed ? FALLBACK_SRC : trimmed;
-  const isFallback = resolved === FALLBACK_SRC;
+  const fallback = fallbackFor(trimmed, category);
+  const resolved = !trimmed || failed ? fallback : trimmed;
+  const isFallback = resolved === fallback || resolved === DEFAULT_FALLBACK;
 
   const handleError = () => {
     if (!isFallback && failedSrc !== trimmed) setFailedSrc(trimmed);
   };
 
-  const classes = `${className} ${isFallback ? 'bg-[#eef5e3] object-contain p-3' : ''}`.trim();
+  const caller = className.replace(/\bobject-(cover|contain|fill|none|scale-down)\b/g, '').trim();
+  const frame = `bg-[#fbfdf8] object-contain ${isFallback ? 'p-4' : 'p-2'}`;
+  const classes = `${frame} ${caller}`.trim();
 
   if (fill) {
     return (
