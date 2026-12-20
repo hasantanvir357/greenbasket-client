@@ -1,10 +1,10 @@
 'use client';
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { LogIn, Mail, Lock, Sparkles, ArrowRight } from 'lucide-react';
+import { LogIn, Mail, Lock, Sparkles, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
 import GoogleSignInButton from '@/components/shared/GoogleSignInButton';
 import BrandWordmark from '@/components/shared/BrandWordmark';
@@ -23,8 +23,17 @@ function LoginForm() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // A redirect here (logout, expired session) must never show the previous user's
+  // email or a browser-autofilled password.
+  useEffect(() => {
+    setEmail('');
+    setPassword('');
+    setShowPassword(false);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,7 +99,7 @@ function LoginForm() {
         </div>
 
         {/* White Form Body -> Black Text */}
-        <form onSubmit={handleSubmit} className="space-y-5 p-6 sm:p-8">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-5 p-6 sm:p-8">
           {justRegistered && !error && (
             <div className="rounded-xl border border-[#cfe2b8] bg-[#eef5e3] px-4 py-3 text-xs font-semibold text-[#0f1710]">
               Account created successfully. Please log in to continue.
@@ -112,6 +121,7 @@ function LoginForm() {
               <input
                 type="email"
                 required
+                autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
@@ -125,13 +135,22 @@ function LoginForm() {
             <div className="relative">
               <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/60" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="off"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-4 text-sm text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
+                className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-11 text-sm text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#0f1710]/60 transition hover:bg-[#eef5e3] hover:text-[#0f1710]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 

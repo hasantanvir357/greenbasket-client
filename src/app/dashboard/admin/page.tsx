@@ -39,6 +39,15 @@ function productId(product: AdmProduct): string {
 
 const ORDER_STATUSES = ['pending', 'confirmed', 'delivered', 'cancelled'] as const;
 
+type OrderBucket = 'active' | 'confirmed' | 'delivered';
+
+const bucketOf = (order: OrderRecord): OrderBucket => {
+  const status = String(order.status).toLowerCase();
+  if (status === 'confirmed') return 'confirmed';
+  if (status === 'delivered') return 'delivered';
+  return 'active';
+};
+
 const ORDER_STATUS_STYLES: Record<string, string> = {
   pending: 'bg-[#fff7e0] text-[#8a6d1a] border-[#f0e0a8]',
   confirmed: 'bg-[#e8f4ff] text-[#14507f] border-[#c4def5]',
@@ -62,7 +71,6 @@ function AdminContent() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [counts, setCounts] = useState<UserCounts>({ customer: 0, manager: 0, total: 0 });
   const [allOrders, setAllOrders] = useState<OrderRecord[]>([]);
-  const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [report, setReport] = useState<AnnualReport | null>(null);
   const [year, setYear] = useState(currentYear);
   const [loading, setLoading] = useState(true);
@@ -83,10 +91,7 @@ function AdminContent() {
     setProducts((productResult.products || []).map((p) => ({ ...p, _id: p._id || p.id || '' })));
     setUsers(userResult?.users ?? []);
     setCounts(userResult?.counts ?? { customer: 0, manager: 0, total: 0 });
-    const fullOrders = orderResult ?? [];
-    setAllOrders(fullOrders);
-    // Delivered orders stay in the KPI totals but leave the active queue.
-    setOrders(fullOrders.filter((o) => String(o.status).toLowerCase() !== 'delivered'));
+    setAllOrders(orderResult ?? []);
     setLoading(false);
   };
 
@@ -159,19 +164,13 @@ function AdminContent() {
   const changeOrderStatus = (orderId: string, status: (typeof ORDER_STATUSES)[number]) =>
     run(async () => {
       await updateOrderStatus(orderId, status);
-      const applyStatus = (list: OrderRecord[]) =>
-        list.map((o) => (o._id === orderId ? { ...o, status } : o));
-      setAllOrders(applyStatus);
-      setOrders((prev) =>
-        applyStatus(prev).filter((o) => String(o.status).toLowerCase() !== 'delivered'),
-      );
+      setAllOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status } : o)));
     }, `Order marked ${status}.`);
 
   const removeOrder = (orderId: string) =>
     run(async () => {
       await deleteOrder(orderId);
       setAllOrders((prev) => prev.filter((o) => o._id !== orderId));
-      setOrders((prev) => prev.filter((o) => o._id !== orderId));
     }, 'Order deleted.');
 
   // Seeded catalog items are pre-approved; only manager submissions need review.
@@ -186,6 +185,74 @@ function AdminContent() {
           .map((m) => ({ label: m.month, value: Math.round(m.revenue) }));
 
   const years = Array.from({ length: 4 }, (_, i) => currentYear - i);
+
+  const activeOrders = allOrders.filter((o) => bucketOf(o) === 'active');
+  const confirmedOrders = allOrders.filter((o) => bucketOf(o) === 'confirmed');
+  const deliveredOrders = allOrders.filter((o) => bucketOf(o) === 'delivered');
+
+  const renderOrderBucket = (title: string, bucket: OrderBucket) => {
+    const rows = bucket === 'active' ? activeOrders : bucket === 'confirmed' ? confirmedOrders : deliveredOrders;
+    return (
+      <section className="space-y-2.5 rounded-2xl border border-[#cfe2b8] bg-soft-olive-gradient p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold">{title}</h3>
+          <p className="text-[11px] font-semibold text-[#0f1710]/60">{rows.length} order(s)</p>
+        </div>
+        {loading ? (
+          <div className="h-24 animate-pulse rounded-2xl border border-[#cfe2b8] bg-white" />
+        ) : rows.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-[#cfe2b8] bg-white p-4 text-center text-xs text-[#0f1710]/70">
+            No {title.toLowerCase()} right now.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {rows.map((o) => (
+              <div key={o._id} className="rounded-xl border border-[#cfe2b8] bg-white p-3.5">
+                <p className="text-xs font-bold">
+                  {o._id} • ৳{o.totalAmount} • {o.customerName || 'Customer'}
+                </p>
+                <p className="mt-1 text-xs text-[#0f1710]/70">
+                  {(o.items || []).map((i) => `${i.name} ×${i.quantity}`).join(', ')}
+                </p>
+                <p className="mt-1 text-[11px] text-[#0f1710]/55">
+                  {o.deliveryAddress} •{' '}
+                  {o.paymentMethod === 'virtual_card' ? 'Virtual Card' : o.paymentMethod === 'stripe' ? 'Stripe' : 'Cash on Delivery'}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`rounded-full border px-2.5 py-1 text-[10px] font-black uppercase ${ORDER_STATUS_STYLES[String(o.status)] || 'border-[#cfe2b8] bg-white'}`}
+                  >
+                    {o.status}
+                  </span>
+                  {bucket !== 'delivered' && (
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={ORDER_STATUSES.includes(o.status as (typeof ORDER_STATUSES)[number]) ? o.status : 'pending'}
+                        onChange={(e) => changeOrderStatus(o._id, e.target.value as (typeof ORDER_STATUSES)[number])}
+                        aria-label={`Status for order ${o._id}`}
+                        className="rounded-lg border border-[#cfe2b8] bg-white px-2 py-1 text-[11px] font-bold"
+                      >
+                        {ORDER_STATUSES.map((status) => (
+                          <option key={status} value={status}>{status}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => removeOrder(o._id)}
+                        className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-100"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
 
   return (
     <div className="bg-white text-[#0f1710]">
@@ -211,12 +278,12 @@ function AdminContent() {
           <StatCard label="Total Orders" value={loading ? '—' : allOrders.length} hint="All time" />
           <StatCard
             label="Active / Pending"
-            value={loading ? '—' : allOrders.filter((o) => String(o.status).toLowerCase() !== 'delivered').length}
+            value={loading ? '—' : activeOrders.length}
             hint="Needs attention"
           />
           <StatCard
             label="Delivered"
-            value={loading ? '—' : allOrders.filter((o) => String(o.status).toLowerCase() === 'delivered').length}
+            value={loading ? '—' : deliveredOrders.length}
             hint="Completed"
           />
           <StatCard label="Users" value={loading ? '—' : counts.total} hint="All accounts" />
@@ -318,73 +385,17 @@ function AdminContent() {
           </div>
         </div>
 
-        {/* Orders */}
-        <div className="space-y-2.5">
+        {/* Orders: all branches, split by fulfilment bucket */}
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-extrabold">Active Orders ({orders.length})</h2>
-            <p className="text-xs font-semibold text-[#0f1710]/60">Delivered orders leave this queue immediately</p>
+            <h2 className="text-base font-extrabold">Orders ({allOrders.length})</h2>
+            <p className="text-xs font-semibold text-[#0f1710]/60">All branches • buckets update immediately</p>
           </div>
-
-          {loading ? (
-            <div className="h-40 animate-pulse rounded-2xl border border-[#cfe2b8] bg-[#eef5e3]" />
-          ) : orders.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#cfe2b8] bg-soft-olive-gradient p-6 text-center text-sm">
-              No active orders.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {orders.map((o) => (
-                <div
-                  key={o._id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#cfe2b8] bg-white p-4"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold">
-                      {o._id} • ৳{o.totalAmount} • {o.customerName || 'Customer'}
-                    </p>
-                    <p className="text-xs text-[#0f1710]/70">
-                      {(o.items || []).map((i) => `${i.name} ×${i.quantity}`).join(', ')}
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#0f1710]/55">
-                      {o.deliveryAddress} •{' '}
-                      {o.paymentMethod === 'virtual_card' ? 'Virtual Card' : o.paymentMethod === 'stripe' ? 'Stripe' : 'Cash on Delivery'}{' '}
-                      {o.paymentStatus === 'paid' ? '(paid)' : ''} •{' '}
-                      <span className="font-bold uppercase">{o.status}</span>
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`hidden rounded-full border px-2.5 py-1 text-[11px] font-black uppercase sm:inline-block ${
-                        ORDER_STATUS_STYLES[String(o.status)] || 'border-[#cfe2b8] bg-white text-[#0f1710]'
-                      }`}
-                    >
-                      {o.status}
-                    </span>
-                    <select
-                      value={ORDER_STATUSES.includes(o.status as (typeof ORDER_STATUSES)[number]) ? o.status : 'pending'}
-                      onChange={(e) => changeOrderStatus(o._id, e.target.value as (typeof ORDER_STATUSES)[number])}
-                      aria-label={`Status for order ${o._id}`}
-                      className="rounded-xl border border-[#cfe2b8] bg-white px-2.5 py-1.5 text-xs font-bold"
-                    >
-                      {ORDER_STATUSES.map((status) => (
-                        <option key={status} value={status}>
-                          {status}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => removeOrder(o._id)}
-                      className="rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
-                    >
-                      Reject
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+            {renderOrderBucket('Active / Pending', 'active')}
+            {renderOrderBucket('Confirmed Items', 'confirmed')}
+            {renderOrderBucket('Delivered Items', 'delivered')}
+          </div>
         </div>
 
         {/* Annual report */}

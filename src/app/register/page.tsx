@@ -1,10 +1,10 @@
 'use client';
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { UserPlus, Mail, Lock, User, Image as ImageIcon, Store, Sparkles, ArrowRight } from 'lucide-react';
+import { UserPlus, Mail, Lock, User, Image as ImageIcon, Store, Sparkles, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
 import GoogleSignInButton from '@/components/shared/GoogleSignInButton';
 import BrandWordmark from '@/components/shared/BrandWordmark';
@@ -25,8 +25,14 @@ function RegisterForm() {
   const [photoURL, setPhotoURL] = useState('');
   const [password, setPassword] = useState('');
   const [branch, setBranch] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setPassword('');
+    setShowPassword(false);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,7 +128,7 @@ function RegisterForm() {
         </div>
 
         {/* White Form Body -> Black Text */}
-        <form onSubmit={handleSubmit} className="space-y-4 p-6 sm:p-8">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4 p-6 sm:p-8">
           {error && (
             <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
               {error}
@@ -201,13 +207,22 @@ function RegisterForm() {
             <div className="relative">
               <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/60" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="off"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Abc123"
-                className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-4 text-sm text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
+                className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-11 text-sm text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#0f1710]/60 transition hover:bg-[#eef5e3] hover:text-[#0f1710]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 

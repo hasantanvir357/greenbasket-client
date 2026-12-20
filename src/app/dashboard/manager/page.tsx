@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import ProtectedRoute from '@/components/shared/ProtectedRoute';
 import ProductImage from '@/components/shared/ProductImage';
-import { apiRequest, fetchManagerOrders, getStoredUser, OrderRecord } from '@/lib/api';
+import { apiRequest, fetchManagerOrders, getStoredUser, OrderRecord, updateOrderStatus } from '@/lib/api';
 
 interface MgrProduct {
   _id: string;
@@ -28,7 +28,7 @@ const INIT = {
   price: '',
   stock: '',
   description: '',
-  image: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=75',
+  image: '',
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -38,7 +38,14 @@ const STATUS_STYLES: Record<string, string> = {
   cancelled: 'bg-[#fdecec] text-[#9b1c1c] border-[#f5c6c6]',
 };
 
-const PENDING_STATUSES = new Set(['pending', 'confirmed']);
+type OrderBucket = 'active' | 'confirmed' | 'delivered';
+
+const bucketOf = (order: OrderRecord): OrderBucket => {
+  const status = String(order.status).toLowerCase();
+  if (status === 'confirmed') return 'confirmed';
+  if (status === 'delivered') return 'delivered';
+  return 'active';
+};
 
 function StatCard({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
@@ -190,6 +197,78 @@ function ManagerContent() {
     }
   };
 
+  const setOrderStatus = async (orderId: string, status: 'confirmed' | 'delivered') => {
+    setError('');
+    setNotice('');
+    try {
+      await updateOrderStatus(orderId, status);
+      setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status } : o)));
+      setNotice(`Order marked ${status}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update the order');
+    }
+  };
+
+  const renderOrderBucket = (title: string, bucket: OrderBucket) => {
+    const rows = orders.filter((o) => bucketOf(o) === bucket);
+    return (
+      <section className="space-y-2.5 rounded-2xl border border-[#cfe2b8] bg-soft-olive-gradient p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-extrabold">{title}</h2>
+          <p className="text-[11px] font-semibold text-[#0f1710]/60">{rows.length} order(s)</p>
+        </div>
+        {loading ? (
+          <div className="h-24 animate-pulse rounded-2xl border border-[#cfe2b8] bg-white" />
+        ) : rows.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-[#cfe2b8] bg-white p-4 text-center text-xs text-[#0f1710]/70">
+            No {title.toLowerCase()} right now.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {rows.map((o) => (
+              <div key={o._id} className="rounded-xl border border-[#cfe2b8] bg-white p-3.5">
+                <p className="text-xs font-bold">
+                  {o._id} • ৳{o.totalAmount} • {o.customerName || 'Customer'}
+                </p>
+                <p className="mt-1 text-xs text-[#0f1710]/70">
+                  {(o.items || []).map((i) => `${i.name} ×${i.quantity}`).join(', ')}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#0f1710]/55">{o.deliveryAddress}</span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full border px-2.5 py-1 text-[10px] font-black uppercase ${STATUS_STYLES[String(o.status)] || 'border-[#cfe2b8] bg-white'}`}
+                    >
+                      {o.status || 'pending'}
+                    </span>
+                    {bucket === 'active' && (
+                      <button
+                        type="button"
+                        onClick={() => void setOrderStatus(o._id, 'confirmed')}
+                        className="btn-primary-green rounded-lg border border-[#cfe2b8] px-2.5 py-1 text-[11px]"
+                      >
+                        Confirm
+                      </button>
+                    )}
+                    {bucket === 'confirmed' && (
+                      <button
+                        type="button"
+                        onClick={() => void setOrderStatus(o._id, 'delivered')}
+                        className="btn-primary-green rounded-lg border border-[#cfe2b8] px-2.5 py-1 text-[11px]"
+                      >
+                        Mark Delivered
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
+
   return (
     <div className="bg-white text-[#0f1710]">
       <div className="border-b border-[#cfe2b8] bg-primary-olive-gradient py-7 text-white">
@@ -214,7 +293,7 @@ function ManagerContent() {
           <StatCard label="Branch Orders Count" value={loading ? '—' : orders.length} hint={branch || 'Your branch'} />
           <StatCard
             label="Pending"
-            value={loading ? '—' : orders.filter((o) => PENDING_STATUSES.has(String(o.status).toLowerCase())).length}
+            value={loading ? '—' : orders.filter((o) => bucketOf(o) === 'active').length}
             hint="Awaiting fulfilment"
           />
           <StatCard
@@ -423,52 +502,18 @@ function ManagerContent() {
           </div>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-extrabold">Orders For My Branch ({orders.length})</h2>
             <p className="text-xs font-semibold text-[#0f1710]/60">
-              Live status from MongoDB • {branch || 'your branch'} only
+              Live status from MongoDB • {branch || 'your branch'} only • moves instantly
             </p>
           </div>
-
-          {loading ? (
-            <div className="h-32 animate-pulse rounded-2xl border border-[#cfe2b8] bg-[#eef5e3]" />
-          ) : orders.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#cfe2b8] bg-soft-olive-gradient p-6 text-center">
-              <p className="text-sm font-bold">No orders for your listings yet</p>
-              <p className="mt-1 text-xs text-[#0f1710]/70">
-                Orders containing your items will appear here automatically.
-              </p>
-            </div>
-          ) : (
-            orders.map((o) => (
-              <div
-                key={o._id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#cfe2b8] bg-white p-4"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-bold">
-                    {o._id} • ৳{o.totalAmount} • {o.deliveryAddress}
-                  </p>
-                  <p className="text-xs text-[#0f1710]/70">
-                    {(o.items || []).map((i) => `${i.name} ×${i.quantity}`).join(', ')}
-                  </p>
-                  <p className="mt-1 text-[11px] text-[#0f1710]/55">
-                    {o.paymentMethod === 'virtual_card' ? 'Paid (Virtual Card)' : 'Cash on Delivery'} •{' '}
-                    {o.createdAt ? new Date(o.createdAt).toLocaleString() : ''}
-                  </p>
-                </div>
-
-                <span
-                  className={`rounded-full border px-3 py-1 text-xs font-black uppercase tracking-wide ${
-                    STATUS_STYLES[String(o.status)] || 'border-[#cfe2b8] bg-white text-[#0f1710]'
-                  }`}
-                >
-                  {o.status || 'pending'}
-                </span>
-              </div>
-            ))
-          )}
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+            {renderOrderBucket('Active / Pending', 'active')}
+            {renderOrderBucket('Confirmed Items', 'confirmed')}
+            {renderOrderBucket('Delivered Items', 'delivered')}
+          </div>
         </div>
       </div>
     </div>
