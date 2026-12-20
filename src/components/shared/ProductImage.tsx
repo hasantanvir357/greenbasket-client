@@ -15,6 +15,7 @@ const CATEGORY_FALLBACKS: Record<string, string> = {
 const DEFAULT_FALLBACK = '/image-fallback.svg';
 
 function fallbackFor(src: string, category?: string | null): string {
+  // Covers both legacy names and current API names ("Dairy Products", "Fish & Meat").
   const hay = `${category ?? ''} ${src}`.toLowerCase();
   if (hay.includes('veg')) return CATEGORY_FALLBACKS.vegetables;
   if (hay.includes('fruit')) return CATEGORY_FALLBACKS.fruits;
@@ -55,6 +56,7 @@ export default function ProductImage({
   className = '',
   category,
 }: ProductImageProps) {
+  // No domain allowlist or rewriting: any product image URL renders as given.
   const trimmed = typeof src === 'string' ? src.trim() : '';
   // Remember *which* source failed so a new `src` renders again automatically.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);

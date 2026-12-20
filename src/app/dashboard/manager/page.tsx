@@ -38,6 +38,15 @@ const STATUS_STYLES: Record<string, string> = {
   cancelled: 'bg-[#fdecec] text-[#9b1c1c] border-[#f5c6c6]',
 };
 
+function isHttpImageUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function ManagerContent() {
   const user = getStoredUser() as (ReturnType<typeof getStoredUser> & { _id?: string; id?: string }) | null;
   const uid = user?._id || user?.id || '';
@@ -104,36 +113,17 @@ function ManagerContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Optional file upload: store a small image as a data-URI the API accepts. */
-  const handleImageFile = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setError('');
-
-    if (!file.type.startsWith('image/')) {
-      setError('Please choose an image file.');
-      return;
-    }
-    if (file.size > 1_000_000) {
-      setError('Please choose an image smaller than 1 MB.');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setForm((prev) => ({ ...prev, image: reader.result as string }));
-      }
-    };
-    reader.onerror = () => setError('Could not read the selected image.');
-    reader.readAsDataURL(file);
-  };
-
   const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    const image = form.image.trim();
+    if (!isHttpImageUrl(image)) {
+      setError('Enter a valid http(s):// image URL.');
+      return;
+    }
     const payload = {
       ...form,
+      image,
       price: Number(form.price),
       stock: Number(form.stock),
       managerId: uid,
@@ -143,7 +133,7 @@ function ManagerContent() {
     try {
       if (editId) {
         await apiRequest(`/api/products/${editId}`, {
-          method: 'PUT',
+          method: 'PATCH',
           body: JSON.stringify(payload),
         });
         setNotice('Updated (pending admin approval).');
@@ -216,9 +206,11 @@ function ManagerContent() {
                 <option>Fruits</option>
                 <option>Meats</option>
                 <option>Fish</option>
+                <option>Fish & Meat</option>
                 <option>Eggs</option>
                 <option>Milk</option>
                 <option>Dairy</option>
+                <option>Dairy Products</option>
                 <option>Spices</option>
               </select>
               <input
@@ -264,32 +256,32 @@ function ManagerContent() {
               className="w-full rounded-xl border border-[#cfe2b8] bg-white px-3 py-2 text-sm"
             />
 
-            {/* Product image: http(s) URL, or a small local file uploaded as a data-URI. */}
+            {/* Any http(s) image URL is previewed live and sent unchanged. */}
             <div className="space-y-2 rounded-xl border border-[#cfe2b8] bg-white p-3">
               <label htmlFor="manager-image-url" className="block text-xs font-bold uppercase tracking-wide">
-                Product Image
+                Product Image URL
               </label>
               <div className="flex items-center gap-3">
                 <span className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#cfe2b8] bg-[#eef5e3]">
-                  <ProductImage src={form.image} alt="Product preview" fill className="object-cover" sizes="48px" />
+                  <ProductImage
+                    src={form.image}
+                    alt="Product preview"
+                    fill
+                    category={form.category}
+                    className="object-cover"
+                    sizes="48px"
+                  />
                 </span>
-                <div className="min-w-0 flex-1 space-y-2">
-                  <input
-                    id="manager-image-url"
-                    type="url"
-                    placeholder="https://example.com/product.jpg"
-                    value={form.image.startsWith('data:') ? '' : form.image}
-                    onChange={(e) => setForm({ ...form, image: e.target.value })}
-                    className="w-full rounded-xl border border-[#cfe2b8] bg-white px-3 py-2 text-sm"
-                  />
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageFile}
-                    aria-label="Upload product image"
-                    className="w-full text-[11px] text-[#0f1710]/70 file:mr-2 file:rounded-lg file:border file:border-[#cfe2b8] file:bg-[#eef5e3] file:px-3 file:py-1 file:text-xs file:font-bold"
-                  />
-                </div>
+                <input
+                  id="manager-image-url"
+                  type="url"
+                  required
+                  pattern="https?://.+"
+                  placeholder="https://example.com/product.jpg"
+                  value={form.image}
+                  onChange={(e) => setForm({ ...form, image: e.target.value })}
+                  className="w-full min-w-0 flex-1 rounded-xl border border-[#cfe2b8] bg-white px-3 py-2 text-sm"
+                />
               </div>
             </div>
 
@@ -329,7 +321,14 @@ function ManagerContent() {
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#cfe2b8] bg-[#eef5e3]">
-                      <ProductImage src={p.image} alt={p.name} fill className="object-cover" sizes="48px" />
+                      <ProductImage
+                        src={p.image}
+                        alt={p.name}
+                        fill
+                        category={p.category}
+                        className="object-cover"
+                        sizes="48px"
+                      />
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold">{p.name}</p>
