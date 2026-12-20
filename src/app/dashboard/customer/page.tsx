@@ -240,6 +240,42 @@ function CustomerDashboardContent() {
     );
   };
 
+  const isDelivered = (order: DashboardOrder) => String(order.status).toLowerCase() === 'delivered';
+
+  const renderHistoryGroup = (
+    title: string,
+    hint: string,
+    liveRows: DashboardOrder[],
+    demoRows: DashboardOrder[],
+    emptyText: string,
+  ) => {
+    const rows = [...liveRows, ...demoRows];
+    return (
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-[#0f1710]">{title}</h2>
+          <p className="text-xs font-semibold text-[#0f1710]/60">
+            {rows.length} order(s) • {hint}
+          </p>
+        </div>
+
+        {loadingOrders ? (
+          <div className="h-40 animate-pulse rounded-2xl border border-[#cfe2b8] bg-[#eef5e3]" />
+        ) : rows.length === 0 ? (
+          <div className="rounded-2xl border border-[#cfe2b8] bg-soft-olive-gradient p-8 text-center">
+            <Package className="mx-auto mb-3 h-9 w-9 text-[#0f1710]/55" />
+            <p className="font-bold text-[#0f1710]">{emptyText}</p>
+            <p className="mt-1 text-sm text-[#0f1710]/75">
+              Live orders and labelled sample orders are grouped here by status.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">{rows.map(renderOrderRow)}</div>
+        )}
+      </section>
+    );
+  };
+
   return (
     <div className="bg-white text-[#0f1710]">
       {/* Header Banner */}
@@ -384,49 +420,24 @@ function CustomerDashboardContent() {
           </>
         )}
 
-        {/* Orders History Tab */}
+        {/* Orders History Tab: open work is separated from delivered purchases. */}
         {activeTab === 'orders' && (
           <div className="space-y-8">
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-extrabold text-[#0f1710]">Your Orders (MongoDB)</h2>
-                <p className="text-xs font-semibold text-[#0f1710]/60">{orders.length} live order(s)</p>
-              </div>
+            {renderHistoryGroup(
+              'Active & Pending Orders',
+              'live status from MongoDB + labelled demos',
+              orders.filter((order) => !isDelivered(order)),
+              sampleOrders.filter((order) => !isDelivered(order)),
+              'No active or pending orders',
+            )}
 
-              {loadingOrders ? (
-                <div className="h-40 animate-pulse rounded-2xl border border-[#cfe2b8] bg-[#eef5e3]" />
-              ) : orders.length === 0 ? (
-                <div className="rounded-2xl border border-[#cfe2b8] bg-soft-olive-gradient p-8 text-center">
-                  <Package className="mx-auto mb-3 h-9 w-9 text-[#0f1710]/55" />
-                  <p className="font-bold text-[#0f1710]">No live orders yet</p>
-                  <p className="mt-1 text-sm text-[#0f1710]/75">
-                    Orders you place appear here with live status. Sample orders are listed below.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">{orders.map(renderOrderRow)}</div>
-              )}
-            </section>
-
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-base font-extrabold text-[#0f1710]">
-                  <FlaskConical className="h-4 w-4 text-[#2e6f40]" />
-                  Sample Past Orders (demo data)
-                </h2>
-                <p className="text-xs font-semibold text-[#0f1710]/60">
-                  {sampleOrders.length} sample order(s) • never stored in the database
-                </p>
-              </div>
-
-              {sampleOrders.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[#a8dc7a] bg-[#fbfdf8] p-6 text-center text-sm text-[#0f1710]/70">
-                  All sample orders were removed.
-                </div>
-              ) : (
-                <div className="space-y-4">{sampleOrders.map(renderOrderRow)}</div>
-              )}
-            </section>
+            {renderHistoryGroup(
+              'Past Purchases (Delivered)',
+              'your delivered items in one place',
+              orders.filter((order) => isDelivered(order)),
+              sampleOrders.filter((order) => isDelivered(order)),
+              'No delivered purchases yet',
+            )}
           </div>
         )}
       </div>

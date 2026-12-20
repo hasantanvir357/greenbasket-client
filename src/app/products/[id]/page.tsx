@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ShoppingCart, Store, PackageCheck, Minus, Plus, Check, Tag, Zap, ListChecks } from 'lucide-react';
+import { ArrowLeft, ShoppingBag, ShoppingCart, Store, PackageCheck, Minus, Plus, Check, Tag, Zap, ListChecks } from 'lucide-react';
 import { getStoredUser } from '@/lib/api';
 import { addToCart } from '@/lib/cart';
 import { fetchProductById } from '@/lib/products';
@@ -29,6 +29,23 @@ function ProductDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
+  const [authResolved, setAuthResolved] = useState(false);
+  const [canShop, setCanShop] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      const role = getStoredUser()?.role;
+      setCanShop(!role || role === 'customer');
+      setAuthResolved(true);
+    };
+    sync();
+    window.addEventListener('gb-auth-change', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('gb-auth-change', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
 
   useEffect(() => {
     if (!productId) return;
@@ -182,69 +199,81 @@ function ProductDetails() {
               <p className="mt-5 text-sm leading-relaxed text-[#0f1710]/80 sm:text-base">{product.description}</p>
             </div>
 
-            {/* Quantity + Add to Cart */}
+            {/* Quantity + Add to Cart: customers/guests only; staff see Details only. */}
             <div className="space-y-4 border-t border-[#cfe2b8] pt-6">
-              <div className="flex items-center gap-4">
-                <span className="text-sm font-bold text-[#0f1710]">Quantity:</span>
-                <div className="inline-flex items-center rounded-xl border border-[#cfe2b8] bg-white">
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    aria-label="Decrease quantity"
-                    className="p-2.5 text-[#0f1710] transition hover:bg-[#eef5e3]"
-                  >
-                    <Minus className="h-4 w-4" />
-                  </button>
-                  <span className="min-w-10 text-center text-sm font-bold text-[#0f1710]">{quantity}</span>
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => (product.stock > 0 ? Math.min(product.stock, q + 1) : q + 1))}
-                    aria-label="Increase quantity"
-                    className="p-2.5 text-[#0f1710] transition hover:bg-[#eef5e3]"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+              {authResolved && canShop ? (
+                <>
+                  <div className="flex items-center gap-4">
+                    <span className="text-sm font-bold text-[#0f1710]">Quantity:</span>
+                    <div className="inline-flex items-center rounded-xl border border-[#cfe2b8] bg-white">
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                        aria-label="Decrease quantity"
+                        className="p-2.5 text-[#0f1710] transition hover:bg-[#eef5e3]"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span className="min-w-10 text-center text-sm font-bold text-[#0f1710]">{quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => (product.stock > 0 ? Math.min(product.stock, q + 1) : q + 1))}
+                        aria-label="Increase quantity"
+                        className="p-2.5 text-[#0f1710] transition hover:bg-[#eef5e3]"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <motion.button
-                  type="button"
-                  disabled={product.stock <= 0}
-                  onClick={handleAddToCart}
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="btn-primary-green flex w-full items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] py-3.5 text-sm disabled:opacity-50"
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <motion.button
+                      type="button"
+                      disabled={product.stock <= 0}
+                      onClick={handleAddToCart}
+                      whileHover={{ y: -2 }}
+                      whileTap={{ scale: 0.98 }}
+                      className="btn-primary-green flex w-full items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] py-3.5 text-sm disabled:opacity-50"
+                    >
+                      {added ? (
+                        <>
+                          <Check className="h-4 w-4 text-white" />
+                          <span>Added to Cart</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingCart className="h-4 w-4 text-white" />
+                          <span>Add to Cart</span>
+                        </>
+                      )}
+                    </motion.button>
+
+                    <motion.button
+                      type="button"
+                      disabled={product.stock <= 0}
+                      onClick={handleBuyNow}
+                      whileHover={{ y: -2 }}
+                      whileTap={{ scale: 0.98 }}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#14532d] bg-[#14532d] py-3.5 text-sm font-bold text-white transition hover:bg-[#0f3d24] disabled:opacity-50"
+                    >
+                      <Zap className="h-4 w-4 text-white" />
+                      <span>Buy Now</span>
+                    </motion.button>
+                  </div>
+
+                  <p className="text-center text-xs text-[#0f1710]/70">
+                    Buy Now adds this item to your basket and takes you straight to checkout.
+                  </p>
+                </>
+              ) : (
+                <Link
+                  href="/shop"
+                  className="btn-primary-green inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#cfe2b8] py-3.5 text-sm"
                 >
-                  {added ? (
-                    <>
-                      <Check className="h-4 w-4 text-white" />
-                      <span>Added to Cart</span>
-                    </>
-                  ) : (
-                    <>
-                      <ShoppingCart className="h-4 w-4 text-white" />
-                      <span>Add to Cart</span>
-                    </>
-                  )}
-                </motion.button>
-
-                <motion.button
-                  type="button"
-                  disabled={product.stock <= 0}
-                  onClick={handleBuyNow}
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#14532d] bg-[#14532d] py-3.5 text-sm font-bold text-white transition hover:bg-[#0f3d24] disabled:opacity-50"
-                >
-                  <Zap className="h-4 w-4 text-white" />
-                  <span>Buy Now</span>
-                </motion.button>
-              </div>
-
-              <p className="text-center text-xs text-[#0f1710]/70">
-                Buy Now adds this item to your basket and takes you straight to checkout.
-              </p>
+                  <ShoppingBag className="h-4 w-4 text-white" />
+                  Details
+                </Link>
+              )}
             </div>
           </div>
         </motion.div>

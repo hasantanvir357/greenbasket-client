@@ -10,6 +10,7 @@ import GoogleSignInButton from '@/components/shared/GoogleSignInButton';
 import BrandWordmark from '@/components/shared/BrandWordmark';
 
 const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z]).{6,}$/;
+const BRANCHES = ['Lalbagh', 'Dhanmondi', 'Mirpur', 'Uttara', 'Gulshan', 'Sadarghat'] as const;
 
 interface LoginResponse {
   token: string;
@@ -23,8 +24,7 @@ function RegisterForm() {
   const [email, setEmail] = useState('');
   const [photoURL, setPhotoURL] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'customer' | 'manager'>('customer');
-  const [assignedStore, setAssignedStore] = useState('');
+  const [branch, setBranch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -32,6 +32,10 @@ function RegisterForm() {
     e.preventDefault();
     setError('');
 
+    if (!branch) {
+      setError('Please select a branch.');
+      return;
+    }
     if (!PASSWORD_POLICY.test(password)) {
       setError('Password must be at least 6 characters with at least one uppercase and one lowercase letter.');
       return;
@@ -46,8 +50,8 @@ function RegisterForm() {
           email,
           photoURL,
           password,
-          role,
-          assignedStore: role === 'manager' ? assignedStore : '',
+          branch,
+          assignedStore: branch,
         }),
       });
 
@@ -75,11 +79,15 @@ function RegisterForm() {
 
   const handleGoogleCredential = async (credential: string) => {
     setError('');
+    if (!branch) {
+      setError('Please select a branch before signing in with Google.');
+      return;
+    }
     setLoading(true);
     try {
       const data = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/google', {
         method: 'POST',
-        body: JSON.stringify({ credential, role }),
+        body: JSON.stringify({ credential, branch, assignedStore: branch }),
       });
       setAuthSession(data.token, data.user);
       // Google registration behaves exactly like the password form: Home.
@@ -110,7 +118,7 @@ function RegisterForm() {
           </div>
 
           <h1 className="text-2xl font-extrabold text-on-green">Create Your Account</h1>
-          <p className="mt-1 text-xs text-on-green sm:text-sm">Sign up as a shopper or register as a store manager.</p>
+          <p className="mt-1 text-xs text-on-green sm:text-sm">Create your GreenBasket account for your branch.</p>
         </div>
 
         {/* White Form Body -> Black Text */}
@@ -167,52 +175,41 @@ function RegisterForm() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#0f1710]">
-                Account Role
-              </label>
+          <div>
+            <label htmlFor="register-branch" className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#0f1710]">
+              Branch
+            </label>
+            <div className="relative">
+              <Store className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/60" />
               <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as 'customer' | 'manager')}
-                className="w-full rounded-xl border border-[#cfe2b8] bg-white px-3.5 py-2.5 text-sm font-medium text-[#0f1710] focus:border-[#6cbd45] focus:outline-none"
+                id="register-branch"
+                required
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+                className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-4 text-sm font-medium text-[#0f1710] focus:border-[#6cbd45] focus:outline-none"
               >
-                <option value="customer">Customer (Shopper)</option>
-                <option value="manager">Store Manager</option>
+                <option value="" disabled>Select your branch</option>
+                {BRANCHES.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
               </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#0f1710]">Password</label>
-              <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/60" />
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Abc123"
-                  className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-4 text-sm text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
-                />
-              </div>
             </div>
           </div>
 
-          {role === 'manager' && (
-            <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
-              <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#0f1710]">Store Name</label>
-              <div className="relative">
-                <Store className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/60" />
-                <input
-                  type="text"
-                  value={assignedStore}
-                  onChange={(e) => setAssignedStore(e.target.value)}
-                  placeholder="e.g. GreenBasket Lalbagh Hub"
-                  className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-4 text-sm text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
-                />
-              </div>
-            </motion.div>
-          )}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#0f1710]">Password</label>
+            <div className="relative">
+              <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0f1710]/60" />
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Abc123"
+                className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-4 text-sm text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
+              />
+            </div>
+          </div>
 
           <p className="text-[11px] text-[#0f1710]/65">
             Password rule: minimum 6 characters, at least 1 uppercase and 1 lowercase letter.
@@ -237,7 +234,7 @@ function RegisterForm() {
 
           <GoogleSignInButton
             onCredential={handleGoogleCredential}
-            fallbackQuery={`mode=register&role=${role}`}
+            fallbackQuery={`mode=register&branch=${encodeURIComponent(branch)}`}
           />
 
           <p className="text-center text-xs text-[#0f1710]/75 sm:text-sm">

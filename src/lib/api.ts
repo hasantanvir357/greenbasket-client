@@ -24,6 +24,7 @@ export interface AuthUser {
   email: string;
   photoURL?: string;
   role: 'customer' | 'store_manager' | 'manager' | 'admin' | string;
+  branch?: string;
   assignedStore?: string;
 }
 
@@ -228,6 +229,7 @@ export interface AppUser {
   email: string;
   photoURL?: string;
   role: 'customer' | 'manager' | 'store_manager' | 'admin' | string;
+  branch?: string;
   assignedStore?: string;
   isActive?: boolean;
   isBanned?: boolean;

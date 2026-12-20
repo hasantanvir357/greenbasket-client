@@ -9,7 +9,6 @@ import {
   OrderRecord,
   UserCounts,
   apiRequest,
-  banUser,
   deleteOrder,
   deleteUser,
   fetchAllOrders,
@@ -62,6 +61,7 @@ function AdminContent() {
   const [products, setProducts] = useState<AdmProduct[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [counts, setCounts] = useState<UserCounts>({ customer: 0, manager: 0, total: 0 });
+  const [allOrders, setAllOrders] = useState<OrderRecord[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [report, setReport] = useState<AnnualReport | null>(null);
   const [year, setYear] = useState(currentYear);
@@ -83,7 +83,10 @@ function AdminContent() {
     setProducts((productResult.products || []).map((p) => ({ ...p, _id: p._id || p.id || '' })));
     setUsers(userResult?.users ?? []);
     setCounts(userResult?.counts ?? { customer: 0, manager: 0, total: 0 });
-    setOrders(orderResult ?? []);
+    const fullOrders = orderResult ?? [];
+    setAllOrders(fullOrders);
+    // Delivered orders stay in the KPI totals but leave the active queue.
+    setOrders(fullOrders.filter((o) => String(o.status).toLowerCase() !== 'delivered'));
     setLoading(false);
   };
 
@@ -139,14 +142,8 @@ function AdminContent() {
       setUsers((prev) => prev.map((u) => (u._id === userId ? { ...u, role } : u)));
     }, 'User role updated.');
 
-  const banAccount = (userId: string) =>
-    run(async () => {
-      await banUser(userId);
-      setUsers((prev) => prev.map((u) => (u._id === userId ? { ...u, isBanned: true } : u)));
-    }, 'User banned.');
-
-  const kickAccount = (userId: string, name: string) => {
-    if (!window.confirm(`Remove "${name}" from GreenBasket?`)) return;
+  const deleteAccount = (userId: string, name: string) => {
+    if (!window.confirm(`Delete "${name}" from GreenBasket?`)) return;
     run(async () => {
       await deleteUser(userId);
       const next = users.filter((u) => u._id !== userId);
@@ -156,22 +153,26 @@ function AdminContent() {
         manager: next.filter((u) => u.role === 'manager' || u.role === 'store_manager').length,
         total: next.length,
       });
-    }, 'User kicked.');
+    }, 'User deleted.');
   };
 
   const changeOrderStatus = (orderId: string, status: (typeof ORDER_STATUSES)[number]) =>
     run(async () => {
       await updateOrderStatus(orderId, status);
-      setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status } : o)));
+      const applyStatus = (list: OrderRecord[]) =>
+        list.map((o) => (o._id === orderId ? { ...o, status } : o));
+      setAllOrders(applyStatus);
+      setOrders((prev) =>
+        applyStatus(prev).filter((o) => String(o.status).toLowerCase() !== 'delivered'),
+      );
     }, `Order marked ${status}.`);
 
-  const removeOrder = (orderId: string) => {
-    if (!window.confirm('Delete this order permanently?')) return;
+  const removeOrder = (orderId: string) =>
     run(async () => {
       await deleteOrder(orderId);
+      setAllOrders((prev) => prev.filter((o) => o._id !== orderId));
       setOrders((prev) => prev.filter((o) => o._id !== orderId));
     }, 'Order deleted.');
-  };
 
   // Seeded catalog items are pre-approved; only manager submissions need review.
   const pendingProducts = products.filter(
@@ -205,18 +206,20 @@ function AdminContent() {
           <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700">{error}</div>
         )}
 
-        {/* Stats */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <StatCard label="Customers" value={loading ? '—' : counts.customer} hint="Registered shoppers" />
-          <StatCard label="Store Managers" value={loading ? '—' : counts.manager} hint="Own store listings" />
-          <StatCard label="Total Users" value={loading ? '—' : counts.total} hint="All accounts" />
-          <StatCard label="Orders" value={loading ? '—' : orders.length} hint="All time" />
-          <StatCard label="Pending Approvals" value={loading ? '—' : pendingProducts.length} hint="Awaiting review" />
+        {/* Compact KPIs above the active queue and report */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatCard label="Total Orders" value={loading ? '—' : allOrders.length} hint="All time" />
           <StatCard
-            label="Annual Revenue"
-            value={report ? `৳${report.summary.totalRevenue.toLocaleString()}` : '—'}
-            hint={String(year)}
+            label="Active / Pending"
+            value={loading ? '—' : allOrders.filter((o) => String(o.status).toLowerCase() !== 'delivered').length}
+            hint="Needs attention"
           />
+          <StatCard
+            label="Delivered"
+            value={loading ? '—' : allOrders.filter((o) => String(o.status).toLowerCase() === 'delivered').length}
+            hint="Completed"
+          />
+          <StatCard label="Users" value={loading ? '—' : counts.total} hint="All accounts" />
         </div>
 
         {/* Product approvals + Users */}
@@ -303,18 +306,10 @@ function AdminContent() {
                     </select>
                     <button
                       type="button"
-                      onClick={() => banAccount(u._id)}
-                      disabled={u.isBanned}
-                      className="rounded-lg border border-[#f0e0a8] bg-[#fff7e0] px-2.5 py-1 text-xs font-bold text-[#8a6d1a] disabled:opacity-50"
-                    >
-                      {u.isBanned ? 'Banned' : 'Ban'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => kickAccount(u._id, u.name)}
+                      onClick={() => deleteAccount(u._id, u.name)}
                       className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-100"
                     >
-                      Kick
+                      Delete
                     </button>
                   </div>
                 </div>
@@ -326,15 +321,15 @@ function AdminContent() {
         {/* Orders */}
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-extrabold">All Orders ({orders.length})</h2>
-            <p className="text-xs font-semibold text-[#0f1710]/60">Update fulfilment status or remove an order</p>
+            <h2 className="text-base font-extrabold">Active Orders ({orders.length})</h2>
+            <p className="text-xs font-semibold text-[#0f1710]/60">Delivered orders leave this queue immediately</p>
           </div>
 
           {loading ? (
             <div className="h-40 animate-pulse rounded-2xl border border-[#cfe2b8] bg-[#eef5e3]" />
           ) : orders.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#cfe2b8] bg-soft-olive-gradient p-6 text-center text-sm">
-              No orders yet.
+              No active orders.
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -383,7 +378,7 @@ function AdminContent() {
                       onClick={() => removeOrder(o._id)}
                       className="rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
                     >
-                      Delete
+                      Reject
                     </button>
                   </div>
                 </div>

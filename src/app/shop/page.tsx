@@ -34,6 +34,23 @@ function ShopContent() {
   const [totalItems, setTotalItems] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [authResolved, setAuthResolved] = useState(false);
+  const [canShop, setCanShop] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      const role = getStoredUser()?.role;
+      setCanShop(!role || role === 'customer');
+      setAuthResolved(true);
+    };
+    sync();
+    window.addEventListener('gb-auth-change', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('gb-auth-change', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
 
   // Per-card "Added ✓" state. Each product id keeps its own timer so clicking
   // one card never flips the badge on any other card.
@@ -325,28 +342,30 @@ function ShopContent() {
                     <div className="flex items-center gap-2">
                       <Link
                         href={`/products/${item._id}`}
-                        className="flex-1 rounded-xl border border-[#cfe2b8] bg-white px-3 py-2 text-center text-xs font-bold text-[#0f1710] transition hover:bg-[#eef5e3]"
+                        className={`rounded-xl border border-[#cfe2b8] bg-white px-3 py-2 text-center text-xs font-bold text-[#0f1710] transition hover:bg-[#eef5e3] ${authResolved && canShop ? 'flex-1' : 'w-full'}`}
                       >
                         Details
                       </Link>
-                      <button
-                        type="button"
-                        disabled={item.stock <= 0}
-                        onClick={() => handleAddToCart(item)}
-                        className="btn-primary-green inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs disabled:opacity-50"
-                      >
-                        {addedIds.has(item._id) ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-white" />
-                            Added ✓
-                          </>
-                        ) : (
-                          <>
-                            <ShoppingCart className="h-3.5 w-3.5 text-white" />
-                            Add to Cart
-                          </>
-                        )}
-                      </button>
+                      {authResolved && canShop && (
+                        <button
+                          type="button"
+                          disabled={item.stock <= 0}
+                          onClick={() => handleAddToCart(item)}
+                          className="btn-primary-green inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs disabled:opacity-50"
+                        >
+                          {addedIds.has(item._id) ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-white" />
+                              Added ✓
+                            </>
+                          ) : (
+                            <>
+                              <ShoppingCart className="h-3.5 w-3.5 text-white" />
+                              Add to Cart
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

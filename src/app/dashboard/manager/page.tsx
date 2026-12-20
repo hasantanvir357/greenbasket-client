@@ -38,6 +38,18 @@ const STATUS_STYLES: Record<string, string> = {
   cancelled: 'bg-[#fdecec] text-[#9b1c1c] border-[#f5c6c6]',
 };
 
+const PENDING_STATUSES = new Set(['pending', 'confirmed']);
+
+function StatCard({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+  return (
+    <div className="rounded-2xl border border-[#cfe2b8] bg-white p-4 shadow-xs">
+      <p className="text-[11px] font-black uppercase tracking-wider text-[#0f1710]/55">{label}</p>
+      <p className="mt-1 text-2xl font-extrabold text-[#0f1710]">{value}</p>
+      {hint && <p className="mt-0.5 text-[11px] text-[#0f1710]/60">{hint}</p>}
+    </div>
+  );
+}
+
 function isHttpImageUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -48,12 +60,24 @@ function isHttpImageUrl(value: string): boolean {
 }
 
 function ManagerContent() {
-  const user = getStoredUser() as (ReturnType<typeof getStoredUser> & { _id?: string; id?: string }) | null;
+  const user = getStoredUser() as
+    | (ReturnType<typeof getStoredUser> & { _id?: string; id?: string; branch?: string })
+    | null;
   const uid = user?._id || user?.id || '';
+  const branch = user?.branch || user?.assignedStore || '';
+  const branchKey = branch.trim().toLowerCase();
+
+  // Registered branches become the assigned store name. Allow the branded
+  // "GreenBasket <Branch> Hub" form too, but never another branch's listings.
+  const matchesBranch = (storeName?: string) => {
+    if (!branchKey) return false;
+    const value = String(storeName || '').trim().toLowerCase();
+    return value === branchKey || value.includes(branchKey);
+  };
 
   const [products, setProducts] = useState<MgrProduct[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
-  const [form, setForm] = useState({ ...INIT, storeName: user?.assignedStore || '' });
+  const [form, setForm] = useState({ ...INIT, storeName: branch });
   const [editId, setEditId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -75,24 +99,26 @@ function ManagerContent() {
       fetchManagerOrders().catch(() => null),
     ]);
 
-    // Only listings that belong to this manager.
-    let own = normalize(mineResult?.products);
-    if (own.length === 0 && uid) {
-      own = normalize(catalogResult?.products).filter((item) => String(item.managerId || '') === uid);
-    }
-    if (own.length === 0 && user?.assignedStore) {
-      own = normalize(catalogResult?.products).filter((item) => item.storeName === user?.assignedStore);
+    const mine = normalize(mineResult?.products);
+    const catalog = normalize(catalogResult?.products);
+
+    // Strictly this manager's branch: store match first, manager id only when
+    // no branch is stored on the account (legacy sessions).
+    let own = branchKey ? mine.filter((item) => matchesBranch(item.storeName)) : mine.filter((item) => String(item.managerId || '') === uid);
+    if (own.length === 0) {
+      own = branchKey
+        ? catalog.filter((item) => matchesBranch(item.storeName))
+        : catalog.filter((item) => String(item.managerId || '') === uid);
     }
 
-    // Only orders that contain one of those listings.
+    // Only orders that contain one of those listings or this branch's store.
     const ownIds = new Set(own.map((item) => item._id));
-    const ownStores = new Set<string>([user?.assignedStore || '', ...own.map((item) => item.storeName)].filter(Boolean));
     const scopedOrders = (orderResult || []).filter((order) =>
       (order.items || []).some(
         (item) =>
           ownIds.has(item.productId) ||
-          (!!item.managerId && item.managerId === uid) ||
-          (!!item.storeName && ownStores.has(item.storeName)),
+          (!!branchKey && matchesBranch(item.storeName)) ||
+          (!branchKey && !!uid && item.managerId === uid),
       ),
     );
 
@@ -146,7 +172,7 @@ function ManagerContent() {
       }
 
       setEditId(null);
-      setForm({ ...INIT, storeName: user?.assignedStore || form.storeName });
+      setForm({ ...INIT, storeName: branch || form.storeName });
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the item');
@@ -168,9 +194,9 @@ function ManagerContent() {
     <div className="bg-white text-[#0f1710]">
       <div className="border-b border-[#cfe2b8] bg-primary-olive-gradient py-7 text-white">
         <div className="mx-auto max-w-6xl px-4">
-          <h1 className="text-2xl font-extrabold text-on-green">Manager Panel — {user?.assignedStore || 'My Store'}</h1>
+          <h1 className="text-2xl font-extrabold text-on-green">Manager Panel — {branch || 'My Store'}</h1>
           <p className="text-xs text-on-green">
-            Only your own listings and the orders containing them appear here. New items need admin approval.
+            Only your branch&apos;s listings and orders appear here. New items need admin approval.
           </p>
         </div>
       </div>
@@ -182,6 +208,21 @@ function ManagerContent() {
         {error && (
           <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700">{error}</div>
         )}
+
+        {/* Compact branch KPIs */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <StatCard label="Branch Orders Count" value={loading ? '—' : orders.length} hint={branch || 'Your branch'} />
+          <StatCard
+            label="Pending"
+            value={loading ? '—' : orders.filter((o) => PENDING_STATUSES.has(String(o.status).toLowerCase())).length}
+            hint="Awaiting fulfilment"
+          />
+          <StatCard
+            label="Delivered"
+            value={loading ? '—' : orders.filter((o) => String(o.status).toLowerCase() === 'delivered').length}
+            hint="Completed"
+          />
+        </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form
@@ -294,7 +335,7 @@ function ManagerContent() {
                   type="button"
                   onClick={() => {
                     setEditId(null);
-                    setForm({ ...INIT, storeName: user?.assignedStore || '' });
+                    setForm({ ...INIT, storeName: branch || '' });
                   }}
                   className="rounded-xl border border-[#cfe2b8] bg-white px-3 py-2.5 text-xs font-bold"
                 >
@@ -384,8 +425,10 @@ function ManagerContent() {
 
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-extrabold">Orders For My Listings ({orders.length})</h2>
-            <p className="text-xs font-semibold text-[#0f1710]/60">Live status from MongoDB</p>
+            <h2 className="text-base font-extrabold">Orders For My Branch ({orders.length})</h2>
+            <p className="text-xs font-semibold text-[#0f1710]/60">
+              Live status from MongoDB • {branch || 'your branch'} only
+            </p>
           </div>
 
           {loading ? (
