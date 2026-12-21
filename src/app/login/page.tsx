@@ -153,7 +153,7 @@ function LoginForm() {
             <span className="relative bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-[#0f1710]/50">or</span>
           </div>
 
-          <GoogleAuthButton mode="login" onAttempt={() => setError('')} />
+          <GoogleAuthButton mode="login" requireBranch={false} onAttempt={() => setError('')} />
 
           <p className="text-center text-xs text-[#0f1710]/75 sm:text-sm">
             Don&apos;t have an account?{' '}
