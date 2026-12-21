@@ -76,7 +76,9 @@ function RegisterForm() {
 
       // Post-registration: everyone lands on Home — same as login.
       router.replace('/');
+      router.refresh();
     } catch (err) {
+      console.error('[GreenBasket Register] Registration failed:', err);
       setError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
       setLoading(false);
@@ -230,7 +232,6 @@ function RegisterForm() {
 
           <GoogleAuthButton
             mode="register"
-            requireBranch={true}
             branch={branch}
             onAttempt={() => setError('')}
           />

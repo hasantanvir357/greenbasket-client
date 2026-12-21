@@ -27,13 +27,14 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
   useEffect(() => {
     let active = true;
 
-    const verifyAccess = async () => {
-      await Promise.resolve();
+    const verifyAccess = () => {
       if (!active) return;
 
       const user = getStoredUser();
 
       if (!user) {
+        setAuthorizedUser(null);
+        setChecking(true);
         router.replace(`/login?redirect=${encodeURIComponent(pathname || '/')}`);
         return;
       }
@@ -41,6 +42,8 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
       // The API stores managers as `manager`; legacy clients used `store_manager`.
       const currentRole: UserRole = user.role === 'manager' ? 'store_manager' : (user.role as UserRole);
       if (!allowedRoles.includes(currentRole)) {
+        setAuthorizedUser(null);
+        setChecking(true);
         router.replace(getDashboardByRole(user.role));
         return;
       }
@@ -50,8 +53,12 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
     };
 
     verifyAccess();
+    window.addEventListener('gb-auth-change', verifyAccess);
+    window.addEventListener('storage', verifyAccess);
     return () => {
       active = false;
+      window.removeEventListener('gb-auth-change', verifyAccess);
+      window.removeEventListener('storage', verifyAccess);
     };
   }, [allowedRoles, pathname, router]);
 

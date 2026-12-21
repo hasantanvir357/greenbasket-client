@@ -49,7 +49,9 @@ function LoginForm() {
       setAuthSession(data.token, data.user);
       // Post-login: everyone lands on Home — no role-based dashboard hop.
       router.replace('/');
+      router.refresh();
     } catch (err) {
+      console.error('[GreenBasket Login] Sign-in failed:', err);
       setError(err instanceof Error ? err.message : 'Invalid credentials');
     } finally {
       setLoading(false);
@@ -153,7 +155,7 @@ function LoginForm() {
             <span className="relative bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-[#0f1710]/50">or</span>
           </div>
 
-          <GoogleAuthButton mode="login" requireBranch={false} onAttempt={() => setError('')} />
+          <GoogleAuthButton mode="login" onAttempt={() => setError('')} />
 
           <p className="text-center text-xs text-[#0f1710]/75 sm:text-sm">
             Don&apos;t have an account?{' '}

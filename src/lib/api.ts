@@ -10,10 +10,14 @@
 
 import { syncCartToAuthUser } from './cart';
 
-/** Trim whitespace + trailing slashes, fall back to the local dev server. */
+const PRODUCTION_API_URL = 'https://greenbasket-server-six.vercel.app';
+const LOCAL_API_URL = 'http://localhost:5000';
+
+/** Trim whitespace, trailing slashes, and accidental trailing /api; fall back safely by environment. */
 function normalizeBaseUrl(raw?: string | null): string {
-  const value = (raw ?? '').trim().replace(/\/+$/, '');
-  return value || 'http://localhost:5000';
+  const value = (raw ?? '').trim().replace(/\/+$/, '').replace(/\/api$/i, '');
+  if (value) return value;
+  return process.env.NODE_ENV === 'production' ? PRODUCTION_API_URL : LOCAL_API_URL;
 }
 
 export const API_BASE_URL = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL);
@@ -34,13 +38,21 @@ export interface AuthUser {
 
 export function getAuthToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem('gb_token');
+  try {
+    return localStorage.getItem('gb_token');
+  } catch {
+    return null;
+  }
 }
 
 export function setAuthSession(token: string, user: AuthUser) {
   if (typeof window === 'undefined') return;
-  localStorage.setItem('gb_token', token);
-  localStorage.setItem('gb_user', JSON.stringify(user));
+  try {
+    localStorage.setItem('gb_token', token);
+    localStorage.setItem('gb_user', JSON.stringify(user));
+  } catch {
+    // Storage may be unavailable in restricted contexts.
+  }
   // Re-scope the local cart to this account before anything can read it, so
   // the previous visitor's items never show up under the new identity.
   syncCartToAuthUser();
@@ -49,11 +61,68 @@ export function setAuthSession(token: string, user: AuthUser) {
 
 export function clearAuthSession() {
   if (typeof window === 'undefined') return;
-  localStorage.removeItem('gb_token');
-  localStorage.removeItem('gb_user');
+
+  try {
+    localStorage.removeItem('gb_token');
+    localStorage.removeItem('gb_user');
+  } catch {
+    // Ignore storage errors.
+  }
+
+  try {
+    sessionStorage.removeItem('gb_token');
+    sessionStorage.removeItem('gb_user');
+  } catch {
+    // Ignore storage errors.
+  }
+
+  // Expire any non-HttpOnly client cookie if present.
+  try {
+    document.cookie = 'gb_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+  } catch {
+    // Ignore cookie errors.
+  }
+
+  // Prevent Google Identity Services from auto-signing back in on next visit.
+  try {
+    const gsi = (
+      window as unknown as {
+        google?: {
+          accounts?: {
+            id?: {
+              disableAutoSelect?: () => void;
+              cancel?: () => void;
+            };
+          };
+        };
+      }
+    ).google?.accounts?.id;
+    gsi?.disableAutoSelect?.();
+    gsi?.cancel?.();
+  } catch {
+    // Ignore GSI cleanup errors.
+  }
+
   // Drop the signed-out cart scope too (logout must not leave items behind).
   syncCartToAuthUser();
   window.dispatchEvent(new Event('gb-auth-change'));
+}
+
+/**
+ * Full production logout: clears HttpOnly auth cookie on the backend (non-blocking)
+ * and immediately resets local/session storage, Google auto-select, cart scope, and UI state.
+ */
+export function logoutSession() {
+  if (typeof window !== 'undefined') {
+    void fetch(resolveUrl('/api/auth/logout'), {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: true,
+    }).catch(() => {
+      // Client-side logout must always succeed even if offline.
+    });
+  }
+  clearAuthSession();
 }
 
 /**
@@ -66,16 +135,21 @@ export function updateStoredUser(patch: Partial<AuthUser>): AuthUser | null {
   const current = getStoredUser();
   if (!current) return null;
   const next: AuthUser = { ...current, ...patch };
-  localStorage.setItem('gb_user', JSON.stringify(next));
+  try {
+    localStorage.setItem('gb_user', JSON.stringify(next));
+  } catch {
+    return next;
+  }
   window.dispatchEvent(new Event('gb-auth-change'));
   return next;
 }
 
 export function getStoredUser(): AuthUser | null {
   if (typeof window === 'undefined') return null;
-  const raw = localStorage.getItem('gb_user');
-  if (!raw) return null;
   try {
+    const token = localStorage.getItem('gb_token');
+    const raw = localStorage.getItem('gb_user');
+    if (!token || !raw) return null;
     return JSON.parse(raw) as AuthUser;
   } catch {
     return null;
@@ -88,13 +162,20 @@ export function getStoredUser(): AuthUser | null {
 
 function resolveUrl(endpoint: string): string {
   if (/^https?:\/\//i.test(endpoint)) return endpoint;
-  return `${API_BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return `${API_BASE_URL}${cleanEndpoint}`;
 }
 
 function extractMessage(data: unknown): string {
-  if (data && typeof data === 'object' && 'message' in data) {
-    const message = (data as { message?: unknown }).message;
-    if (typeof message === 'string' && message.trim()) return message.trim();
+  if (data && typeof data === 'object') {
+    if ('message' in data) {
+      const message = (data as { message?: unknown }).message;
+      if (typeof message === 'string' && message.trim()) return message.trim();
+    }
+    if ('error' in data) {
+      const error = (data as { error?: unknown }).error;
+      if (typeof error === 'string' && error.trim()) return error.trim();
+    }
   }
   return '';
 }
@@ -106,6 +187,7 @@ function extractMessage(data: unknown): string {
  */
 export async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const token = getAuthToken();
+  const url = resolveUrl(endpoint);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
@@ -117,14 +199,24 @@ export async function apiRequest<T>(endpoint: string, options: RequestInit = {})
 
   let response: Response;
   try {
-    response = await fetch(resolveUrl(endpoint), {
+    response = await fetch(url, {
       ...options,
       headers,
+      credentials: options.credentials ?? 'include',
       cache: 'no-store',
     });
-  } catch {
+  } catch (err) {
+    console.error('[GreenBasket API] Network/CORS request error:', {
+      url,
+      method: options.method || 'GET',
+      error: err,
+    });
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('The request timed out. Please try again.');
+    }
+    const detail = err instanceof Error && err.message ? err.message : 'Network error';
     throw new Error(
-      `Could not reach the GreenBasket API at ${API_BASE_URL}. Please make sure the server is running and try again.`,
+      `Unable to connect to the GreenBasket API (${detail}). Please check your internet connection and try again.`,
     );
   }
 
@@ -148,18 +240,27 @@ export async function apiRequest<T>(endpoint: string, options: RequestInit = {})
   }
 
   if (!response.ok) {
+    console.error('[GreenBasket API] HTTP error:', {
+      url,
+      method: options.method || 'GET',
+      status: response.status,
+      statusText: response.statusText,
+      body: data ?? raw,
+    });
     const serverMessage = extractMessage(data);
     if (serverMessage) throw new Error(serverMessage);
     if (!looksLikeJson) {
       throw new Error(
-        `Request to ${endpoint} failed with ${response.status} ${response.statusText || ''}`.trim() +
-          ` — the server replied with "${contentType || 'no content-type'}" instead of JSON.`,
+        `Request failed (${response.status}${response.statusText ? ` ${response.statusText}` : ''}). Please try again.`,
       );
     }
-    throw new Error(`Request to ${endpoint} failed with ${response.status} ${response.statusText || ''}`.trim());
+    throw new Error(
+      `Request to ${endpoint} failed with ${response.status}${response.statusText ? ` ${response.statusText}` : ''}.`,
+    );
   }
 
   if (!looksLikeJson) {
+    console.error('[GreenBasket API] Non-JSON response:', { url, contentType, raw: raw.slice(0, 200) });
     throw new Error(
       `Request to ${endpoint} did not return JSON (received "${contentType || 'no content-type'}"). ` +
         'The API base URL may be wrong or the route does not exist.',

@@ -20,8 +20,8 @@ import BrandWordmark from '@/components/shared/BrandWordmark';
 import ProductImage from '@/components/shared/ProductImage';
 import {
   AuthUser,
-  clearAuthSession,
   getStoredUser,
+  logoutSession,
   updateMyProfile,
   updateStoredUser,
 } from '@/lib/api';
@@ -109,8 +109,9 @@ function ProfileContent() {
   };
 
   const handleLogout = () => {
-    clearAuthSession();
-    router.push('/login');
+    logoutSession();
+    router.replace('/login');
+    router.refresh();
   };
 
   if (!user) return null;

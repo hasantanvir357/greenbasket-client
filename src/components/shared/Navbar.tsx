@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ShoppingCart, User, LogOut, LayoutDashboard, ChevronDown, Menu, X } from 'lucide-react';
-import { AuthUser, clearAuthSession, getStoredUser } from '@/lib/api';
+import { AuthUser, getStoredUser, logoutSession } from '@/lib/api';
 import { readCart, syncCartToAuthUser } from '@/lib/cart';
 import BrandWordmark from './BrandWordmark';
 
@@ -75,9 +75,10 @@ export default function Navbar() {
   };
 
   const handleLogout = () => {
-    clearAuthSession();
+    logoutSession();
     closeMenus();
-    router.push('/login');
+    router.replace('/login');
+    router.refresh();
   };
 
   const dashboardPath = user ? getDashboardPath(user.role) : '/dashboard/customer';

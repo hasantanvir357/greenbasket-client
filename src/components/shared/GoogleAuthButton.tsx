@@ -6,8 +6,7 @@ import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
 
 interface GoogleAuthButtonProps {
   mode?: 'login' | 'register';
-  /** When true, the branch must be chosen before the Google button can start. */
-  requireBranch?: boolean;
+  /** Optional branch; if omitted on /register, the backend assigns a default branch. */
   branch?: string;
   redirectTo?: string | null;
   onAttempt?: () => void;
@@ -27,6 +26,26 @@ interface GoogleAuthResponse {
   user?: AuthUser;
 }
 
+interface GoogleAccountsId {
+  initialize: (config: Record<string, unknown>) => void;
+  renderButton: (element: HTMLElement, config: Record<string, unknown>) => void;
+  disableAutoSelect?: () => void;
+  cancel?: () => void;
+}
+
+function getGoogleIdApi(): GoogleAccountsId | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (
+    window as unknown as {
+      google?: {
+        accounts?: {
+          id?: GoogleAccountsId;
+        };
+      };
+    }
+  ).google?.accounts?.id;
+}
+
 /** NEXT_PUBLIC_* values are inlined by Next.js at build time. */
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || '';
 
@@ -34,7 +53,9 @@ function decodeGoogleCredential(credential: string): GoogleJwtPayload | null {
   try {
     const parts = credential.split('.');
     if (parts.length < 2) return null;
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const base64Url = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padLength = (4 - (base64Url.length % 4)) % 4;
+    const base64 = base64Url.padEnd(base64Url.length + padLength, '=');
     const json = decodeURIComponent(
       atob(base64)
         .split('')
@@ -54,7 +75,6 @@ function decodeGoogleCredential(credential: string): GoogleJwtPayload | null {
  */
 export default function GoogleAuthButton({
   mode = 'login',
-  requireBranch = false,
   branch = '',
   redirectTo,
   onAttempt,
@@ -62,34 +82,35 @@ export default function GoogleAuthButton({
   const router = useRouter();
   const buttonRef = useRef<HTMLDivElement | null>(null);
   const onAttemptRef = useRef(onAttempt);
+  const branchRef = useRef(branch);
+  const redirectToRef = useRef(redirectTo);
+  const inFlightRef = useRef(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [loadWarning, setLoadWarning] = useState('');
-
-  // /login passes requireBranch={false}, so it is never gated on a branch.
-  const branchRequired = requireBranch && !branch.trim();
-  const label = mode === 'register' ? 'Sign up with Google' : 'Continue with Google';
 
   useEffect(() => {
     onAttemptRef.current = onAttempt;
   }, [onAttempt]);
 
   useEffect(() => {
-    setError('');
+    branchRef.current = branch;
   }, [branch]);
+
+  useEffect(() => {
+    redirectToRef.current = redirectTo;
+  }, [redirectTo]);
 
   const exchangeCredential = useCallback(
     async (credential?: string) => {
+      if (inFlightRef.current) return;
+
       setError('');
       onAttemptRef.current?.();
 
       if (!credential) {
         setError('Google did not return a credential token. Please try again.');
-        return;
-      }
-      if (branchRequired) {
-        setError('Please select a branch before continuing with Google.');
         return;
       }
 
@@ -100,6 +121,7 @@ export default function GoogleAuthButton({
       }
 
       const picture = payload.picture || '';
+      const selectedBranch = branchRef.current.trim();
       const requestBody: Record<string, string> = {
         credential,
         email: payload.email,
@@ -108,11 +130,12 @@ export default function GoogleAuthButton({
         picture,
         photoURL: picture,
       };
-      if (branch.trim()) {
-        requestBody.branch = branch.trim();
-        requestBody.assignedStore = branch.trim();
+      if (selectedBranch) {
+        requestBody.branch = selectedBranch;
+        requestBody.assignedStore = selectedBranch;
       }
 
+      inFlightRef.current = true;
       setBusy(true);
       try {
         const data = await apiRequest<GoogleAuthResponse>('/api/auth/google', {
@@ -125,35 +148,53 @@ export default function GoogleAuthButton({
         }
 
         setAuthSession(data.token, data.user);
-        router.replace(redirectTo || '/');
+        router.replace(redirectToRef.current || '/');
+        router.refresh();
       } catch (err) {
+        console.error('[GreenBasket Google Auth] Sign-in failed:', err);
         setError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
       } finally {
+        inFlightRef.current = false;
         setBusy(false);
       }
     },
-    [branch, branchRequired, redirectTo, router],
+    [router],
   );
 
+  const exchangeCredentialRef = useRef(exchangeCredential);
   useEffect(() => {
-    setReady(false);
-    setLoadWarning('');
+    exchangeCredentialRef.current = exchangeCredential;
+  }, [exchangeCredential]);
 
+  useEffect(() => {
     if (!GOOGLE_CLIENT_ID) {
       console.warn(
         '[GreenBasket] NEXT_PUBLIC_GOOGLE_CLIENT_ID is missing, so Google sign-in is disabled. Set it in Vercel/Next.js and rebuild.',
       );
       return;
     }
-    if (branchRequired || !buttonRef.current) return;
+    if (!buttonRef.current) return;
 
     let active = true;
+    let mounted = false;
     let warningTimer: number | null = null;
+    let pollTimer: number | null = null;
+
+    const clearTimers = () => {
+      if (warningTimer !== null) {
+        window.clearTimeout(warningTimer);
+        warningTimer = null;
+      }
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
 
     const warnScriptStalled = () => {
       if (warningTimer !== null) return;
       warningTimer = window.setTimeout(() => {
-        if (!active) return;
+        if (!active || mounted) return;
         console.warn(
           '[GreenBasket] The Google sign-in script has not loaded yet; the button may stay unavailable until the script finishes loading.',
         );
@@ -161,36 +202,22 @@ export default function GoogleAuthButton({
       }, 8000);
     };
 
-    const clearScriptWarning = () => {
-      if (warningTimer !== null) {
-        window.clearTimeout(warningTimer);
-        warningTimer = null;
-      }
-      setLoadWarning('');
-    };
-
     const mountButton = () => {
-      const gsi = (
-        window as unknown as {
-          google?: {
-            accounts?: {
-              id?: {
-                initialize: (config: Record<string, unknown>) => void;
-                renderButton: (element: HTMLElement, config: Record<string, unknown>) => void;
-              };
-            };
-          };
-        }
-      ).google?.accounts?.id;
+      const gsi = getGoogleIdApi();
+      if (!active || mounted || !gsi || !buttonRef.current) return;
 
-      if (!active || !gsi || !buttonRef.current) return;
+      mounted = true;
+      clearTimers();
+      setLoadWarning('');
 
-      clearScriptWarning();
       gsi.initialize({
         client_id: GOOGLE_CLIENT_ID,
-        callback: (response: { credential?: string }) => void exchangeCredential(response.credential),
+        callback: (response: { credential?: string }) => void exchangeCredentialRef.current(response.credential),
         ux_mode: 'popup',
+        auto_select: false,
+        cancel_on_tap_outside: true,
       });
+
       buttonRef.current.innerHTML = '';
       gsi.renderButton(buttonRef.current, {
         theme: 'outline',
@@ -201,62 +228,75 @@ export default function GoogleAuthButton({
       setReady(true);
     };
 
-    const existing = document.getElementById('google-gsi-script') as HTMLScriptElement | null;
-    if (existing) {
-      if ((window as unknown as { google?: unknown }).google) {
-        mountButton();
-      } else {
-        existing.addEventListener('load', mountButton, { once: true });
-        warnScriptStalled();
-      }
-      return () => {
-        active = false;
-        existing.removeEventListener('load', mountButton);
-        if (warningTimer !== null) window.clearTimeout(warningTimer);
-      };
-    }
-
-    const script = document.createElement('script');
-    script.id = 'google-gsi-script';
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.onload = mountButton;
-    script.onerror = () => {
-      if (!active) return;
+    const handleScriptError = () => {
+      if (!active || mounted) return;
+      clearTimers();
       console.warn(
         '[GreenBasket] The Google sign-in script failed to load; the Google button remains unavailable.',
       );
       setLoadWarning('Google sign-in could not load. Please try again later.');
     };
-    document.body.appendChild(script);
+
+    // If GSI is already loaded (e.g., navigating between /login and /register), mount immediately.
+    if (getGoogleIdApi()) {
+      const immediateTimer = window.setTimeout(mountButton, 0);
+      return () => {
+        active = false;
+        window.clearTimeout(immediateTimer);
+        clearTimers();
+      };
+    }
+
+    let script = document.getElementById('google-gsi-script') as HTMLScriptElement | null;
+    if (script && script.dataset.gsiFailed === 'true') {
+      script.remove();
+      script = null;
+    }
+
+    if (!script) {
+      script = document.createElement('script');
+      script.id = 'google-gsi-script';
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      const createdScript = script;
+      createdScript.addEventListener(
+        'error',
+        () => {
+          createdScript.dataset.gsiFailed = 'true';
+        },
+        { once: true },
+      );
+      document.body.appendChild(script);
+    }
+
+    const onLoad = () => mountButton();
+    const onError = () => handleScriptError();
+
+    script.addEventListener('load', onLoad);
+    script.addEventListener('error', onError);
     warnScriptStalled();
+
+    // Guard against the race where the script finishes loading before the load listener is attached.
+    pollTimer = window.setInterval(() => {
+      if (getGoogleIdApi()) {
+        mountButton();
+      }
+    }, 150);
 
     return () => {
       active = false;
-      script.removeEventListener('load', mountButton);
-      if (warningTimer !== null) window.clearTimeout(warningTimer);
+      clearTimers();
+      script?.removeEventListener('load', onLoad);
+      script?.removeEventListener('error', onError);
     };
-  }, [GOOGLE_CLIENT_ID, mode, branchRequired, exchangeCredential]);
+  }, [mode]);
 
   return (
     <div className="space-y-2">
       {!GOOGLE_CLIENT_ID ? (
         <div className="rounded-xl border border-[#cfe2b8] bg-[#eef5e3] px-4 py-2.5 text-center text-xs font-bold text-[#0f1710]/70">
           Google sign-in is not configured for this deployment.
-        </div>
-      ) : branchRequired ? (
-        <div className="space-y-1.5">
-          <button
-            type="button"
-            disabled
-            className="flex w-full items-center justify-center rounded-xl border border-[#cfe2b8] bg-[#eef5e3] py-2.5 text-sm font-bold text-[#0f1710]/50"
-          >
-            {label}
-          </button>
-          <p className="text-center text-[11px] font-semibold text-[#0f1710]/60">
-            Select a branch first to create your Google account.
-          </p>
         </div>
       ) : (
         <>
