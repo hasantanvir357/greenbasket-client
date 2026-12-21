@@ -6,6 +6,7 @@ import { MessageCircle, Send, X, Bot, ShoppingCart, Check, Loader2 } from 'lucid
 import ProductImage from '@/components/shared/ProductImage';
 import { apiPost, getStoredUser, type AuthUser } from '@/lib/api';
 import { addToCart } from '@/lib/cart';
+import { fetchProductsPage } from '@/lib/products';
 
 type ChatRole = 'user' | 'assistant';
 
@@ -33,7 +34,14 @@ interface AssistantResponse {
 }
 
 const CHIPS = ['আজকের সবজি', '৳৫০০ বাজেটে বাজার', 'মাছ ও ডিম'] as const;
-const MAX_TURNS = 10;
+const MAX_HISTORY_MESSAGES = 8;
+const DEMO_SUPPORT = { email: 'support@greenbasket-bd.example', phone: '+880-1700-000199' };
+
+const FALLBACK_TERMS: Array<[RegExp, string]> = [
+  [/হাঁস|হাস|hasher|duck/i, 'duck'],
+  [/beaf|beef|বিফ|গরুর মাংস/i, 'beef'],
+  [/মাছ|mach|fish/i, 'fish'],
+];
 
 function productId(p: SuggestedProduct): string {
   return (p._id || p.id || '').trim();
@@ -45,11 +53,48 @@ function displayPrice(p: SuggestedProduct): number {
   return discount > 0 ? discount : base;
 }
 
+function unitLabel(unit?: string): string {
+  return unit?.toLowerCase() === 'piece' ? 'টি' : unit || '';
+}
+
+/** Offline answer when /api/assistant is unreachable. */
+async function localFallback(message: string): Promise<AssistantResponse> {
+  const text = message.toLowerCase();
+  if (/complaint|অভিযোগ|সমস্যা|problem|support|contact|যোগাযোগ|হেল্পলাইন/.test(text)) {
+    return {
+      reply: `অফলাইন সাহায্য: ${DEMO_SUPPORT.email} • ${DEMO_SUPPORT.phone}।`,
+    };
+  }
+
+  const term = FALLBACK_TERMS.find(([pattern]) => pattern.test(text))?.[1] || text.trim();
+  try {
+    const { products } = await fetchProductsPage({ search: term, limit: 4 });
+    if (products.length > 0) {
+      return {
+        reply: `সার্ভারে সংযোগ নেই, তাই অফলাইন তালিকা থেকে "${term}" দেখাচ্ছি।`,
+        suggestedProducts: products.map((p) => ({
+          _id: p._id,
+          id: p.id,
+          name: p.name,
+          price: p.price,
+          discountPrice: p.discountPrice,
+          image: p.image,
+          unit: unitLabel(p.unit),
+          storeName: p.storeName,
+          stock: p.stock,
+        })),
+      };
+    }
+  } catch {
+    // Fall through to the plain offline reply.
+  }
+  return { reply: `সার্ভারে সংযোগ নেই; "${term}" জন্য অফলাইন পণ্য পাইনি। ${DEMO_SUPPORT.email} • ${DEMO_SUPPORT.phone}` };
+}
+
 export default function GroceryAssistant() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
@@ -108,7 +153,7 @@ export default function GroceryAssistant() {
         productId: id,
         name: product.name,
         price: displayPrice(product),
-        unit: product.unit || 'pc',
+        unit: unitLabel(product.unit) || 'pc',
         image: product.image || '',
         storeName: product.storeName || 'GreenBasket',
       },
@@ -121,17 +166,16 @@ export default function GroceryAssistant() {
     const message = raw.trim();
     if (!message || loading) return;
 
-    setError('');
     setInput('');
 
     const nextMessages: ChatMessage[] = [...messages, { role: 'user', content: message }];
     setMessages(nextMessages);
     setLoading(true);
 
-    // history sent to API: previous conversation turns only (exclude the message just sent)
+    // Only the last 8 prior messages are sent (never the raw 10-message error case).
     const history = messages
       .map((m) => ({ role: m.role, content: m.content }))
-      .slice(-MAX_TURNS * 2);
+      .slice(-MAX_HISTORY_MESSAGES);
 
     try {
       const data = await apiPost<AssistantResponse>('/api/assistant', { message, history });
@@ -140,12 +184,16 @@ export default function GroceryAssistant() {
         : 'দুঃখিত, এখন উত্তর দিতে পারছি না। একটু পরে আবার চেষ্টা করুন।';
       const suggested = Array.isArray(data?.suggestedProducts) ? data.suggestedProducts : [];
       setMessages((prev) => [...prev, { role: 'assistant', content: reply, suggestedProducts: suggested }]);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Something went wrong.';
-      setError(msg);
+    } catch {
+      // No raw server error text; answer from the built-in offline catalogue.
+      const fallback = await localFallback(message);
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: 'দুঃখিত, সার্ভারের সাথে সংযোগ করা যাচ্ছে না।' },
+        {
+          role: 'assistant',
+          content: fallback.reply || 'দুঃখিত, সার্ভারের সাথে সংযোগ করা যাচ্ছে না।',
+          suggestedProducts: fallback.suggestedProducts,
+        },
       ]);
     } finally {
       setLoading(false);
@@ -205,6 +253,7 @@ export default function GroceryAssistant() {
                         const id = productId(p);
                         const href = id ? `/products/${id}` : '/shop';
                         const price = displayPrice(p);
+                        const unit = unitLabel(p.unit);
                         const added = id ? addedIds.has(id) : false;
                         return (
                           <div
@@ -220,7 +269,7 @@ export default function GroceryAssistant() {
                               </Link>
                               <p className="text-xs font-bold text-[#5f7a2f]">
                                 ৳{price}
-                                {p.unit ? <span className="ml-1 font-medium text-[#6b7a67]">/ {p.unit}</span> : null}
+                                {unit ? <span className="ml-1 font-medium text-[#6b7a67]">/ {unit}</span> : null}
                               </p>
                             </div>
                             {canAddToCart && id ? (
@@ -271,8 +320,6 @@ export default function GroceryAssistant() {
                 </button>
               ))}
             </div>
-
-            {error ? <p className="mb-2 text-[11px] text-red-600">{error}</p> : null}
 
             <form onSubmit={onSubmit} className="flex items-center gap-2">
               <input
