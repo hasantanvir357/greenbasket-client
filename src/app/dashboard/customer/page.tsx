@@ -19,10 +19,21 @@ import ProtectedRoute from '@/components/shared/ProtectedRoute';
 import ProductImage from '@/components/shared/ProductImage';
 import CheckoutPanel from '@/components/checkout/CheckoutPanel';
 import OrderSuccessCard from '@/components/checkout/OrderSuccessCard';
-import { OrderRecord, cancelOrder, fetchMyOrders } from '@/lib/api';
+import { apiRequest, OrderRecord, fetchMyOrders } from '@/lib/api';
 import { CartItem, readCart, writeCart } from '@/lib/cart';
 
-type DashboardOrder = OrderRecord & { isSample?: boolean };
+type DashboardOrder = OrderRecord & { isSample?: boolean; cancelReason?: string };
+
+const CANCEL_REASONS = [
+  'Changed my mind',
+  'Ordered by mistake',
+  'Found a better price',
+  'Delivery address is wrong',
+  'মন বদলেছে',
+  'ভুল করে অর্ডার দিয়েছি',
+  'কম দামে অন্য পণ্য পেয়েছি',
+  'ডেলিভারি ঠিকানা ভুল',
+] as const;
 
 /**
  * Clearly labelled demo history so the Orders tab is never empty while the
@@ -94,6 +105,9 @@ function CustomerDashboardContent() {
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<OrderRecord | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<DashboardOrder | null>(null);
+  const [selectedReason, setSelectedReason] = useState<string>(CANCEL_REASONS[0]);
+  const [customReason, setCustomReason] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -147,11 +161,29 @@ function CustomerDashboardContent() {
     saveCart(cart.filter((item) => item.productId !== productId));
   };
 
+  const openCancelModal = (order: DashboardOrder) => {
+    setCancelTarget(order);
+    setSelectedReason(CANCEL_REASONS[0]);
+    setCustomReason('');
+    setError('');
+    setMessage('');
+  };
+
   /** Cancels a live MongoDB order; sample rows are simply removed locally. */
-  const handleCancel = async (order: DashboardOrder) => {
+  const handleCancel = async () => {
+    const order = cancelTarget;
+    if (!order) return;
+
+    const cancelReason = [selectedReason.trim(), customReason.trim()].filter(Boolean).join(' — ');
+    if (!cancelReason) {
+      setError('Please select a reason or write a custom note.');
+      return;
+    }
+
     if (order.isSample) {
       setSampleOrders((prev) => prev.filter((entry) => entry._id !== order._id));
       setMessage('Sample order removed.');
+      setCancelTarget(null);
       return;
     }
 
@@ -159,11 +191,19 @@ function CustomerDashboardContent() {
     setError('');
     setMessage('');
     try {
-      const updated = await cancelOrder(order._id);
+      const data = await apiRequest<{ order?: Partial<OrderRecord> }>(`/api/orders/${order._id}/cancel`, {
+        method: 'PATCH',
+        body: JSON.stringify({ cancelReason }),
+      });
       setOrders((prev) =>
-        prev.map((entry) => (entry._id === order._id ? { ...entry, status: updated?.status || 'cancelled' } : entry)),
+        prev.map((entry) =>
+          entry._id === order._id
+            ? { ...entry, status: data?.order?.status || 'cancelled', cancelReason }
+            : entry,
+        ),
       );
       setMessage('Order cancelled successfully. Reserved stock has been restored.');
+      setCancelTarget(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not cancel this order');
     } finally {
@@ -219,6 +259,9 @@ function CustomerDashboardContent() {
               Delivery: {order.deliveryAddress || '—'}
               {order.createdAt ? ` • ${new Date(order.createdAt).toLocaleDateString()}` : ''}
             </p>
+            {String(order.status).toLowerCase() === 'cancelled' && order.cancelReason && (
+              <p className="mt-1 text-xs font-semibold text-red-700">Cancel reason: {order.cancelReason}</p>
+            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -226,7 +269,7 @@ function CustomerDashboardContent() {
             {canCancel && (
               <button
                 type="button"
-                onClick={() => void handleCancel(order)}
+                onClick={() => openCancelModal(order)}
                 disabled={cancellingId === order._id}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-60"
               >
@@ -441,6 +484,87 @@ function CustomerDashboardContent() {
           </div>
         )}
       </div>
+
+      {cancelTarget && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0f1710]/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cancel order reason"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-[#cfe2b8] bg-white p-6 shadow-lg">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-extrabold text-[#0f1710]">Cancel order</h2>
+                <p className="mt-1 text-xs text-[#0f1710]/70">Order {cancelTarget._id} — choose a reason below.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                aria-label="Close cancel dialog"
+                className="rounded-lg p-1.5 text-[#0f1710]/60 transition hover:bg-[#eef5e3] hover:text-[#0f1710]"
+              >
+                <XCircle className="h-5 w-5" />
+              </button>
+            </div>
+
+            <fieldset className="mt-4">
+              <legend className="text-xs font-bold text-[#0f1710]">Preset reasons (English / বাংলা)</legend>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {CANCEL_REASONS.map((reason) => (
+                  <label
+                    key={reason}
+                    className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      selectedReason === reason
+                        ? 'border-[#6cbd45] bg-[#eef5e3] text-[#235731] ring-2 ring-[#6cbd45]/30'
+                        : 'border-[#cfe2b8] bg-white text-[#0f1710]/80 hover:bg-[#f7faf2]'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="cancel-reason"
+                      value={reason}
+                      checked={selectedReason === reason}
+                      onChange={() => setSelectedReason(reason)}
+                      className="sr-only"
+                    />
+                    {reason}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <label className="mt-4 block text-xs font-bold text-[#0f1710]">
+              Custom note (optional)
+              <textarea
+                value={customReason}
+                onChange={(e) => setCustomReason(e.target.value)}
+                rows={3}
+                placeholder="Write a short note..."
+                className="mt-1.5 w-full resize-none rounded-xl border border-[#cfe2b8] bg-white px-3 py-2 text-sm font-normal text-[#0f1710] placeholder:text-[#0f1710]/45 focus:border-[#6cbd45] focus:outline-none"
+              />
+            </label>
+
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="rounded-xl border border-[#cfe2b8] bg-white px-4 py-2 text-xs font-bold text-[#0f1710] transition hover:bg-[#eef5e3]"
+              >
+                Keep order
+              </button>
+              <button
+                type="button"
+                disabled={cancellingId === cancelTarget._id}
+                onClick={() => void handleCancel()}
+                className="btn-primary-green rounded-xl border border-[#cfe2b8] px-4 py-2 text-xs disabled:opacity-60"
+              >
+                {cancellingId === cancelTarget._id ? 'Cancelling...' : 'Confirm cancellation'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

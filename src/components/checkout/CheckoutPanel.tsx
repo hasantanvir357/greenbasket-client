@@ -39,31 +39,11 @@ const EMPTY_CARD: CardForm = { number: '', holder: '', expiry: '', cvv: '' };
 const PAYMENT_OPTIONS: Array<{
   id: PaymentMethod;
   title: string;
-  description: string;
   icon: typeof Banknote;
 }> = [
-  {
-    id: 'cod',
-    title: 'Cash on Delivery',
-    description: 'Pay in cash when your order reaches your door.',
-    icon: Banknote,
-  },
-  {
-    id: 'virtual_card',
-    title: 'Virtual Card',
-    description: 'Simulated card payment — drop-in ready for real Stripe.',
-    icon: CreditCard,
-  },
-  ...(STRIPE_ENABLED
-    ? [
-        {
-          id: 'stripe' as PaymentMethod,
-          title: 'Stripe',
-          description: 'Pay securely with your card through Stripe Checkout.',
-          icon: Wallet,
-        },
-      ]
-    : []),
+  { id: 'cod', title: 'Cash on Delivery', icon: Banknote },
+  { id: 'virtual_card', title: 'Virtual Card', icon: CreditCard },
+  { id: 'stripe', title: 'Stripe', icon: Wallet },
 ];
 
 function formatCardNumber(value: string): string {
@@ -288,7 +268,7 @@ export default function CheckoutPanel({ items, showItems = true, onOrderPlaced, 
             Payment Method
           </legend>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {PAYMENT_OPTIONS.map((option) => {
               const active = method === option.id;
               const Icon = option.icon;
@@ -299,40 +279,27 @@ export default function CheckoutPanel({ items, showItems = true, onOrderPlaced, 
                   role="radio"
                   aria-checked={active}
                   onClick={() => setMethod(option.id)}
-                  className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
+                  className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition ${
                     active
                       ? 'border-[#6cbd45] bg-white shadow-sm ring-2 ring-[#6cbd45]/40'
                       : 'border-[#cfe2b8] bg-white hover:border-[#a8dc7a]'
                   }`}
                 >
                   <span
-                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                       active ? 'bg-primary-olive-gradient' : 'bg-[#eef5e3]'
                     }`}
                   >
                     <Icon className={`h-5 w-5 ${active ? 'text-white' : 'text-[#235731]'}`} />
                   </span>
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-sm font-extrabold text-[#0f1710]">
-                      {option.title}
-                      {active && <CheckCircle2 className="h-3.5 w-3.5 text-[#2e6f40]" />}
-                    </span>
-                    <span className="mt-0.5 block text-xs leading-snug text-[#0f1710]/70">{option.description}</span>
-                    <span className="mt-1 block text-[10px] font-black uppercase tracking-wider text-[#0f1710]/50">
-                      {option.id}
-                    </span>
+                  <span className="flex min-w-0 flex-1 items-center justify-between gap-2 text-sm font-extrabold text-[#0f1710]">
+                    {option.title}
+                    {active && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#2e6f40]" />}
                   </span>
                 </button>
               );
             })}
           </div>
-
-          {!STRIPE_ENABLED && (
-            <p className="mt-3 flex items-start gap-1.5 rounded-xl border border-[#cfe2b8] bg-white px-3 py-2.5 text-[11px] font-semibold leading-snug text-[#0f1710]/70">
-              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              Stripe payments are unavailable: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is not set for this build.
-            </p>
-          )}
         </fieldset>
 
         {error && (

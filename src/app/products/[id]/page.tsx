@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -29,8 +29,18 @@ function ProductDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
+  const [toast, setToast] = useState('');
+  const addTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [authResolved, setAuthResolved] = useState(false);
   const [canShop, setCanShop] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (addTimer.current) clearTimeout(addTimer.current);
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     const sync = () => {
@@ -102,10 +112,22 @@ function ProductDetails() {
   };
 
   const handleAddToCart = () => {
-    if (!product || product.stock <= 0 || !requireLogin()) return;
+    if (!product || product.stock <= 0 || added || !requireLogin()) return;
     if (!addCurrentToCart()) return;
+
     setAdded(true);
-    window.setTimeout(() => setAdded(false), 1500);
+    if (addTimer.current) clearTimeout(addTimer.current);
+    addTimer.current = setTimeout(() => {
+      setAdded(false);
+      addTimer.current = null;
+    }, 1600);
+
+    setToast('Added to cart');
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => {
+      setToast('');
+      toastTimer.current = null;
+    }, 2200);
   };
 
   /** Adds the item, then sends the shopper straight to checkout. */
@@ -166,6 +188,13 @@ function ProductDetails() {
               sizes="(max-width: 1024px) 100vw, 50vw"
               priority
             />
+            {product.stock <= 0 && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0f1710]/55">
+                <span className="rounded-lg bg-white px-4 py-2 text-base font-black uppercase tracking-wide text-red-600 shadow-sm">
+                  Stock Out
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Details & Actions */}
@@ -229,7 +258,7 @@ function ProductDetails() {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <motion.button
                       type="button"
-                      disabled={product.stock <= 0}
+                      disabled={product.stock <= 0 || added}
                       onClick={handleAddToCart}
                       whileHover={{ y: -2 }}
                       whileTap={{ scale: 0.98 }}
@@ -320,6 +349,13 @@ function ProductDetails() {
             <p className="mt-1.5 text-sm leading-relaxed text-[#0f1710]/80">{product.description}</p>
           </div>
         </motion.div>
+
+        {toast && (
+          <div className="fixed bottom-6 right-6 z-[80] flex items-center gap-2 rounded-xl border border-[#6cbd45] bg-[#14532d] px-4 py-3 text-sm font-bold text-white shadow-lg">
+            <Check className="h-4 w-4 text-white" />
+            {toast}
+          </div>
+        )}
       </div>
     </div>
   );

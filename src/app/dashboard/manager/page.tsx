@@ -38,14 +38,18 @@ const STATUS_STYLES: Record<string, string> = {
   cancelled: 'bg-[#fdecec] text-[#9b1c1c] border-[#f5c6c6]',
 };
 
-type OrderBucket = 'active' | 'confirmed' | 'delivered';
+type OrderBucket = 'active' | 'confirmed' | 'delivered' | 'cancelled';
 
 const bucketOf = (order: OrderRecord): OrderBucket => {
   const status = String(order.status).toLowerCase();
+  if (status === 'cancelled') return 'cancelled';
   if (status === 'confirmed') return 'confirmed';
   if (status === 'delivered') return 'delivered';
   return 'active';
 };
+
+const cancelReasonOf = (order: OrderRecord): string =>
+  String((order as OrderRecord & { cancelReason?: string }).cancelReason || '').trim();
 
 function StatCard({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
@@ -233,6 +237,12 @@ function ManagerContent() {
                 <p className="mt-1 text-xs text-[#0f1710]/70">
                   {(o.items || []).map((i) => `${i.name} ×${i.quantity}`).join(', ')}
                 </p>
+                {bucket === 'cancelled' && (
+                  <p className="mt-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-800">
+                    <span className="font-black uppercase">Cancel reason:</span>{' '}
+                    {cancelReasonOf(o) || 'Not provided'}
+                  </p>
+                )}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] text-[#0f1710]/55">{o.deliveryAddress}</span>
                   <div className="flex items-center gap-2">
@@ -241,7 +251,7 @@ function ManagerContent() {
                     >
                       {o.status || 'pending'}
                     </span>
-                    {bucket === 'active' && (
+                    {bucket === 'active' && String(o.status).toLowerCase() !== 'cancelled' && (
                       <button
                         type="button"
                         onClick={() => void setOrderStatus(o._id, 'confirmed')}
@@ -509,10 +519,11 @@ function ManagerContent() {
               Live status from MongoDB • {branch || 'your branch'} only • moves instantly
             </p>
           </div>
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
             {renderOrderBucket('Active / Pending', 'active')}
             {renderOrderBucket('Confirmed Items', 'confirmed')}
             {renderOrderBucket('Delivered Items', 'delivered')}
+            {renderOrderBucket('Cancelled Items', 'cancelled')}
           </div>
         </div>
       </div>

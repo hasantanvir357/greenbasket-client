@@ -42,6 +42,8 @@ const FALLBACK_TERMS: Array<[RegExp, string]> = [
   [/beaf|beef|বিফ|গরুর মাংস/i, 'beef'],
   [/মাছ|mach|fish/i, 'fish'],
 ];
+const ENGLISH_MODE_PATTERN = /english mode|in english|reply in english/i;
+const BANGLA_TEXT_PATTERN = /[\u0980-\u09FF]/;
 
 function productId(p: SuggestedProduct): string {
   return (p._id || p.id || '').trim();
@@ -58,11 +60,13 @@ function unitLabel(unit?: string): string {
 }
 
 /** Offline answer when /api/assistant is unreachable. */
-async function localFallback(message: string): Promise<AssistantResponse> {
+async function localFallback(message: string, englishMode = false): Promise<AssistantResponse> {
   const text = message.toLowerCase();
   if (/complaint|অভিযোগ|সমস্যা|problem|support|contact|যোগাযোগ|হেল্পলাইন/.test(text)) {
     return {
-      reply: `অফলাইন সাহায্য: ${DEMO_SUPPORT.email} • ${DEMO_SUPPORT.phone}।`,
+      reply: englishMode
+        ? `Offline help: ${DEMO_SUPPORT.email} • ${DEMO_SUPPORT.phone}.`
+        : `অফলাইন সাহায্য: ${DEMO_SUPPORT.email} • ${DEMO_SUPPORT.phone}।`,
     };
   }
 
@@ -71,7 +75,9 @@ async function localFallback(message: string): Promise<AssistantResponse> {
     const { products } = await fetchProductsPage({ search: term, limit: 4 });
     if (products.length > 0) {
       return {
-        reply: `সার্ভারে সংযোগ নেই, তাই অফলাইন তালিকা থেকে "${term}" দেখাচ্ছি।`,
+        reply: englishMode
+          ? `Server unavailable — showing offline matches for "${term}".`
+          : `সার্ভারে সংযোগ নেই, তাই অফলাইন তালিকা থেকে "${term}" দেখাচ্ছি।`,
         suggestedProducts: products.map((p) => ({
           _id: p._id,
           id: p.id,
@@ -88,13 +94,18 @@ async function localFallback(message: string): Promise<AssistantResponse> {
   } catch {
     // Fall through to the plain offline reply.
   }
-  return { reply: `সার্ভারে সংযোগ নেই; "${term}" জন্য অফলাইন পণ্য পাইনি। ${DEMO_SUPPORT.email} • ${DEMO_SUPPORT.phone}` };
+  return {
+    reply: englishMode
+      ? `Server unavailable; no offline products found for "${term}". ${DEMO_SUPPORT.email} • ${DEMO_SUPPORT.phone}`
+      : `সার্ভারে সংযোগ নেই; "${term}" জন্য অফলাইন পণ্য পাইনি। ${DEMO_SUPPORT.email} • ${DEMO_SUPPORT.phone}`,
+  };
 }
 
 export default function GroceryAssistant() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [englishMode, setEnglishMode] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
@@ -166,11 +177,24 @@ export default function GroceryAssistant() {
     const message = raw.trim();
     if (!message || loading) return;
 
+    const wantsEnglish = ENGLISH_MODE_PATTERN.test(message);
+    const useEnglish = englishMode || wantsEnglish;
+
     setInput('');
 
     const nextMessages: ChatMessage[] = [...messages, { role: 'user', content: message }];
     setMessages(nextMessages);
     setLoading(true);
+
+    if (wantsEnglish) {
+      setEnglishMode(true);
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: 'English mode is on. I will reply in English from now on.' },
+      ]);
+      setLoading(false);
+      return;
+    }
 
     // Only the last 8 prior messages are sent (never the raw 10-message error case).
     const history = messages
@@ -178,20 +202,34 @@ export default function GroceryAssistant() {
       .slice(-MAX_HISTORY_MESSAGES);
 
     try {
-      const data = await apiPost<AssistantResponse>('/api/assistant', { message, history });
-      const reply = typeof data?.reply === 'string' && data.reply.trim()
+      const apiMessage = useEnglish ? `${message} Reply in English.` : message;
+      const data = await apiPost<AssistantResponse>('/api/assistant', { message: apiMessage, history });
+      let reply = typeof data?.reply === 'string' && data.reply.trim()
         ? data.reply.trim()
-        : 'দুঃখিত, এখন উত্তর দিতে পারছি না। একটু পরে আবার চেষ্টা করুন।';
+        : useEnglish
+          ? 'Sorry, I cannot answer right now. Please try again shortly.'
+          : 'দুঃখিত, এখন উত্তর দিতে পারছি না। একটু পরে আবার চেষ্টা করুন।';
       const suggested = Array.isArray(data?.suggestedProducts) ? data.suggestedProducts : [];
+
+      // If the backend still answers in Bangla while English mode is on,
+      // keep the conversation language consistent on the client.
+      if (useEnglish && BANGLA_TEXT_PATTERN.test(reply)) {
+        reply = suggested.length > 0
+          ? 'Here are the matching products from the GreenBasket catalogue.'
+          : 'I can help with product search and order support. Please tell me what you need.';
+      }
+
       setMessages((prev) => [...prev, { role: 'assistant', content: reply, suggestedProducts: suggested }]);
     } catch {
       // No raw server error text; answer from the built-in offline catalogue.
-      const fallback = await localFallback(message);
+      const fallback = await localFallback(message, useEnglish);
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          content: fallback.reply || 'দুঃখিত, সার্ভারের সাথে সংযোগ করা যাচ্ছে না।',
+          content: fallback.reply || (useEnglish
+            ? 'Sorry, the server is unavailable right now.'
+            : 'দুঃখিত, সার্ভারের সাথে সংযোগ করা যাচ্ছে না।'),
           suggestedProducts: fallback.suggestedProducts,
         },
       ]);

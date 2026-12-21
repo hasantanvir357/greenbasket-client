@@ -56,12 +56,15 @@ export default function FeaturedProducts() {
 
   // Independent per-card "Added ✓" state (one timer per product id).
   const [addedIds, setAddedIds] = useState<Set<string>>(() => new Set());
+  const [toast, setToast] = useState('');
   const addTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const timers = addTimers.current;
     return () => {
       Object.values(timers).forEach((timer) => clearTimeout(timer));
+      if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, []);
 
@@ -76,6 +79,13 @@ export default function FeaturedProducts() {
         return next;
       });
     }, 1600);
+
+    setToast('Added to cart');
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => {
+      setToast('');
+      toastTimer.current = null;
+    }, 2200);
   };
 
   const handleAddToCart = (item: ProductItem) => {
@@ -180,6 +190,13 @@ export default function FeaturedProducts() {
                       className="object-cover transition duration-300 hover:scale-[1.03]"
                       sizes="(max-width: 1024px) 100vw, 33vw"
                     />
+                    {item.stock <= 0 && (
+                      <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0f1710]/55">
+                        <span className="rounded-lg bg-white px-3 py-1.5 text-sm font-black uppercase tracking-wide text-red-600 shadow-sm">
+                          Stock Out
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-olive-gradient px-2.5 py-1 font-bold text-white">
@@ -216,7 +233,7 @@ export default function FeaturedProducts() {
                     {authResolved && canShop && (
                       <button
                         type="button"
-                        disabled={item.stock <= 0}
+                        disabled={item.stock <= 0 || addedIds.has(item._id)}
                         onClick={() => handleAddToCart(item)}
                         className="btn-primary-green inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs disabled:opacity-50"
                       >
@@ -238,6 +255,13 @@ export default function FeaturedProducts() {
               </motion.div>
             );
           })}
+        </div>
+      )}
+
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-[80] flex items-center gap-2 rounded-xl border border-[#6cbd45] bg-[#14532d] px-4 py-3 text-sm font-bold text-white shadow-lg">
+          <Check className="h-4 w-4 text-white" />
+          {toast}
         </div>
       )}
     </section>
