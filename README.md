@@ -1,36 +1,29 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GreenBasket — Frontend Client
 
-## Getting Started
+A modern, responsive full-stack online grocery store web application built with **Next.js**. Customers can browse branch-specific fresh groceries, manage their cart, place orders, cancel orders with a reason, and authenticate seamlessly using Email/Password or Google Sign-In.
 
-First, run the development server:
+## Live Demo
+- **Live Site:** https://greenbasket-client-three.vercel.app
+- **Backend API:** https://greenbasket-server-six.vercel.app
+- **GitHub Repository:** https://github.com/hasantanvir357/greenbasket-client
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Tech Stack
+- **Framework:** Next.js (App Router), React, TypeScript
+- **Styling:** Tailwind CSS
+- **Authentication:** Google Identity Services (OAuth 2.0) & JWT / HttpOnly Cookie Session
+- **Icons & UI:** Lucide React (and configured UI components)
+- **Deployment:** Vercel
 
-Open [http://localhost:3001](http://localhost:3001) with your browser to see the result.
+## Key Features
+- **Branch-Based Shopping:** Browse fresh groceries tailored to selected store branches (e.g., Mirpur, Dhanmondi).
+- **Authentication & Authorization:** Unified Google Sign-In/Sign-Up and Email/Password auth across `/login` and `/register` with protected routes (`ProtectedRoute`) and clean session logout.
+- **Role-Based Dashboards:** Dedicated experiences for **Customer**, **Store Manager**, and **Admin** roles.
+- **Cart & Order Management:** Add/remove cart items, place orders, view order history, and cancel orders with reason selection.
+- **Responsive Design:** Fully optimized for mobile, tablet, and desktop screens.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment Variables
+Create a `.env.local` file in the root directory and add:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```env
+NEXT_PUBLIC_API_URL=[https://greenbasket-server-six.vercel.app](https://greenbasket-server-six.vercel.app)
+NEXT_PUBLIC_GOOGLE_CLIENT_ID=155768328172-5t68s78qk8u7avii7gh7u26nc22t23me.apps.googleusercontent.com
