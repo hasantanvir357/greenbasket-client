@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { LogIn, Mail, Lock, Sparkles, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
-import GoogleSignInButton from '@/components/shared/GoogleSignInButton';
+import GoogleAuthButton from '@/components/shared/GoogleAuthButton';
 import BrandWordmark from '@/components/shared/BrandWordmark';
 
 interface LoginResponse {
@@ -51,24 +51,6 @@ function LoginForm() {
       router.replace('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid credentials');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleCredential = async (credential: string) => {
-    setError('');
-    setLoading(true);
-    try {
-      const data = await apiRequest<LoginResponse>('/api/auth/google', {
-        method: 'POST',
-        body: JSON.stringify({ credential }),
-      });
-      setAuthSession(data.token, data.user);
-      // Google sign-in behaves exactly like the password form: Home.
-      router.replace('/');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed');
     } finally {
       setLoading(false);
     }
@@ -171,7 +153,7 @@ function LoginForm() {
             <span className="relative bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-[#0f1710]/50">or</span>
           </div>
 
-          <GoogleSignInButton onCredential={handleGoogleCredential} />
+          <GoogleAuthButton mode="login" onAttempt={() => setError('')} />
 
           <p className="text-center text-xs text-[#0f1710]/75 sm:text-sm">
             Don&apos;t have an account?{' '}

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { UserPlus, Mail, Lock, User, Image as ImageIcon, Store, Sparkles, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { apiRequest, AuthUser, setAuthSession } from '@/lib/api';
-import GoogleSignInButton from '@/components/shared/GoogleSignInButton';
+import GoogleAuthButton from '@/components/shared/GoogleAuthButton';
 import BrandWordmark from '@/components/shared/BrandWordmark';
 
 const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z]).{6,}$/;
@@ -78,28 +78,6 @@ function RegisterForm() {
       router.replace('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleCredential = async (credential: string) => {
-    setError('');
-    if (!branch) {
-      setError('Please select a branch before signing in with Google.');
-      return;
-    }
-    setLoading(true);
-    try {
-      const data = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/google', {
-        method: 'POST',
-        body: JSON.stringify({ credential, branch, assignedStore: branch }),
-      });
-      setAuthSession(data.token, data.user);
-      // Google registration behaves exactly like the password form: Home.
-      router.replace('/');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed');
     } finally {
       setLoading(false);
     }
@@ -191,7 +169,10 @@ function RegisterForm() {
                 id="register-branch"
                 required
                 value={branch}
-                onChange={(e) => setBranch(e.target.value)}
+                onChange={(e) => {
+                  setBranch(e.target.value);
+                  setError('');
+                }}
                 className="w-full rounded-xl border border-[#cfe2b8] bg-white py-2.5 pl-10 pr-4 text-sm font-medium text-[#0f1710] focus:border-[#6cbd45] focus:outline-none"
               >
                 <option value="" disabled>Select your branch</option>
@@ -247,10 +228,7 @@ function RegisterForm() {
             <span className="relative bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-[#0f1710]/50">or</span>
           </div>
 
-          <GoogleSignInButton
-            onCredential={handleGoogleCredential}
-            fallbackQuery={`mode=register&branch=${encodeURIComponent(branch)}`}
-          />
+          <GoogleAuthButton mode="register" branch={branch} onAttempt={() => setError('')} />
 
           <p className="text-center text-xs text-[#0f1710]/75 sm:text-sm">
             Already have an account?{' '}
